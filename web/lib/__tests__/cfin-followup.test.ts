@@ -200,7 +200,7 @@ describe("the card appears when the table is noted, with no tick and no storage 
 
 describe("on the walk screen", () => {
     async function walk() {
-        const base = await evaluateProps({ talk })
+        const base = await evaluateProps({ talk, draft: undefined })
         return {
             ...base,
             visit: {
@@ -252,13 +252,16 @@ describe("on the walk screen", () => {
         expect($(".gj-memo")!.contains(document.activeElement)).toBe(true)
     })
 
-    it("with nothing to follow up there is no cue, and nothing else changes", async () => {
+    it("with no memo offer, the judge can open the evaluation from the walk screen", async () => {
         mount(wrap(h(EvaluateScreen as never, (await walk()) as never)))
         await flush(0)
         expect($(".gj-memo__cue")).toBeNull()
         expect($(".gj-memo")).toBeNull()
         expect($(".gj-fold")).not.toBeNull() // (the wrapper is there; its extra height only applies with a card, in CSS)
-        expect(byText(/I’m at the table/)).toBeTruthy()
+        press(byText("Open evaluation")!)
+        await flush(0)
+        expect($(".gj-fold")).toBeNull()
+        expect(byText("Submit evaluation")).toBeTruthy()
     })
 
     it("the memo offer is announced once to a screen reader, in a status region that was there before the offer", async () => {
@@ -341,7 +344,7 @@ describe("the cue names any project, whole", () => {
             why: "held",
             prizes: [],
         })
-        const base = await evaluateProps({ talk })
+        const base = await evaluateProps({ talk, draft: undefined })
         mount(
             wrap(
                 h(
@@ -365,12 +368,8 @@ describe("the cue names any project, whole", () => {
         ])
     })
 
-    it("the three buttons that name a table share the rule: the cue, the memo card's Save, and 'They told me they're ...' (check-in by name)", () => {
-        for (const sel of [
-            ".gv-btn.gj-memo__cue",
-            ".gj-memo__save .gv-btn",
-            ".gv-tc__name-body .gv-btn",
-        ])
+    it("the cue and the memo card's Save button share the wrapping rule", () => {
+        for (const sel of [".gv-btn.gj-memo__cue", ".gj-memo__save .gv-btn"])
             expect(selectors, sel).toContain(sel)
     })
 

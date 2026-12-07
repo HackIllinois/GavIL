@@ -5,9 +5,12 @@
  */
 import { createElement as h, type ReactElement } from "react"
 import { renderToStaticMarkup, renderToString } from "react-dom/server"
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import * as C from "@/components"
 import { TalkSession } from "@/lib/talk/session"
+
+beforeEach(() => vi.stubEnv("GAVIL_THEME", "brand"))
+afterEach(() => vi.unstubAllEnvs())
 
 const noop = () => {}
 const proj = {
@@ -310,6 +313,13 @@ describe("server rendering", () => {
 
 describe("what the server's markup promises", () => {
     const html = (el: ReactElement) => renderToStaticMarkup(el)
+    it("renders the default Plain lockup as text from the first server render", () => {
+        vi.stubEnv("GAVIL_THEME", "")
+        const m = html(h(C.Brand, {}))
+        expect(m).toContain('class="gv-brandtext"')
+        expect(m).toContain("HackIllinois")
+        expect(m).not.toContain("<img")
+    })
     it("the lockup is an <img> with its own size and a name (no layout shift, no hydration difference)", () => {
         const m = html(h(C.Brand, {}))
         expect(m).toContain('src="/brand/hackillinois-lockup.svg"')

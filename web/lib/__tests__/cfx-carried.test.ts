@@ -8,7 +8,6 @@
  * flags no judge by itself.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { NextRequest } from "next/server"
 import { mockPlacard } from "../api/mock"
 import type { SessionPayload } from "../api/types"
 import {
@@ -16,7 +15,6 @@ import {
     GRANT_COOKIE,
     grantSecret,
     mintGrant,
-    PENDING_SCAN_COOKIE,
     peekGrant,
 } from "../auth/grant"
 import { MOCK_USERS } from "../auth/session"
@@ -78,25 +76,8 @@ vi.mock("next/navigation", () => ({
 }))
 
 import { arrive } from "../../app/judge/actions"
-import { GET as placardRoute } from "../../app/t/[code]/route"
 
 const as = (payload: SessionPayload) => ({ token: "t", payload })
-const scanRoute = (
-    code: string,
-    query: string,
-    cookies: Record<string, string>,
-) =>
-    placardRoute(
-        new NextRequest(`http://localhost:3107/t/${code}${query}`, {
-            headers: {
-                cookie: Object.entries(cookies)
-                    .map(([n, v]) => `${n}=${v}`)
-                    .join("; "),
-            },
-        }),
-        { params: Promise.resolve({ code }) },
-    )
-
 beforeEach(() => {
     vi.stubEnv("GAVIL_MOCK", "1")
     freezeClock()
@@ -112,39 +93,6 @@ afterEach(() => {
 })
 
 describe("the grant remembers where the token came from", () => {
-    it("a scan opened signed out and kept across the sign-in is carried; a scan made signed in is not", async () => {
-        const { k } = mockPlacard("A12")
-        // 1) signed out: the link waits in the pending cookie
-        const first = await scanRoute("A12", `?k=${k}`, {})
-        expect(first.cookies.get(PENDING_SCAN_COOKIE)).toBeDefined()
-        expect(first.cookies.get(GRANT_COOKIE)).toBeUndefined()
-        // 2) after the sign-in, /t reads the pending scan back (no k in the URL): carried
-        server.session = as(MOCK_USERS.judge)
-        const after = await scanRoute("A12", "", {
-            [PENDING_SCAN_COOKIE]:
-                first.cookies.get(PENDING_SCAN_COOKIE)!.value,
-        })
-        const carried = peekGrant(
-            after.cookies.get(GRANT_COOKIE)!.value,
-            { sub: "j1", code: "A12" },
-            grantSecret()!,
-        )
-        expect(carried).toMatchObject({ k, carried: true })
-        // 3) a scan with the token in the URL, signed in, is a fresh one, even with a pending
-        // cookie lying around
-        const fresh1 = await scanRoute("A12", `?k=${k}`, {
-            [PENDING_SCAN_COOKIE]:
-                first.cookies.get(PENDING_SCAN_COOKIE)!.value,
-        })
-        const live = peekGrant(
-            fresh1.cookies.get(GRANT_COOKIE)!.value,
-            { sub: "j1", code: "A12" },
-            grantSecret()!,
-        )
-        expect(live?.k).toBe(k)
-        expect(live).not.toHaveProperty("carried")
-    })
-
     it("the claim is signed: a phone can't strip or add it", () => {
         const secret = grantSecret()!
         const g = mintGrant(

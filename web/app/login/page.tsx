@@ -5,7 +5,6 @@ import { SERVER_NOT_SET_UP, SIGNIN_FROZEN } from "@/lib/copy"
 import { own } from "@/lib/format"
 import { mockDemoEnabled } from "@/lib/env"
 import { clearKeepsDrafts } from "@/lib/judge-ui"
-import { parseTableCode } from "@/lib/judging"
 import {
     CLEAR_COOKIE,
     mockEnabled,
@@ -37,11 +36,9 @@ const ERRORS: Record<string, string> = {
 export default async function LoginPage({
     searchParams,
 }: {
-    searchParams: Promise<{ next?: string; error?: string; table?: string }>
+    searchParams: Promise<{ next?: string; error?: string }>
 }) {
     const sp = await searchParams
-    // Set by /t/<CODE> when a placard was scanned on a signed-out phone.
-    const table = parseTableCode(sp.table)
     const next = safeNext(sp.next) ?? undefined
     // Staff Google sign-in starts at /auth/google, which mints the one-time OAuth state and
     // sends the browser to adonix (one OAuth round trip, not two).
@@ -58,7 +55,7 @@ export default async function LoginPage({
             <div className="gv-seal gj-seal">
                 <Brand name="longhorn" />
             </div>
-            <h1 className="gv-h1 gj-howdy">Howdy, judge.</h1>
+            <h1 className="gv-h1 gj-howdy">Judge sign-in</h1>
             <p className="gv-lede gj-lede">
                 No password. Use the sign-in link we emailed you, or scan the QR
                 code at the check-in desk.
@@ -69,15 +66,6 @@ export default async function LoginPage({
                     scope={clear}
                     keepDrafts={clearKeepsDrafts(sp.error)}
                 />
-            )}
-            {table && (
-                <Card title={`You scanned table ${table}`} icon="table">
-                    <p className="gj-p">
-                        Sign in first with the code or link from your judging
-                        email, or the QR at the judging desk. You’ll come
-                        straight back to {table}.
-                    </p>
-                </Card>
             )}
             {error && (
                 <div className="gv-alert" role="alert">

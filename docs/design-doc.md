@@ -13,11 +13,11 @@ Interactive design system and clickable prototypes: https://claude.ai/artifact/T
 | What are we building? | A phone-first app for judges and a desktop admin console. It runs Round 1 (in-person pairwise judging plus prize nominations), Round 2 (deliberations per prize), anti-cheat review, and the admin side of Admissions and Reimbursements. |
 | How will it run? | **Next.js 16 (App Router) + React 19 + TypeScript**, deployed as one Cloudflare Worker through **OpenNext**, the same deploy target as `HackIllinois/site` and `admin-site`. The code goes in the empty `HackIllinois/GavIL` repo. Production (headers, nonce CSP, health check, secrets) is §6.1. |
 | Where does data live? | In **adonix** (Express + MongoDB). We extend its existing `judge` service with judging routes (queue, evaluations, votes, flags, rounds). Every route is written down in `web/lib/api/CONTRACT.md`, and the app calls them through a typed client (`lib/api/client.ts`) that a mock implements, so everything runs before adonix has the routes. Once adonix's OpenAPI lists them the client can be generated, as `admin-site` does. |
-| Auth | **Judges:** passwordless. A one-tap sign-in link or a 6-digit code by email, or a single-use QR that staff generate for that judge at the check-in desk. This builds on adonix's existing sponsor email-code flow, with a new `JUDGE` role. **Staff and admins:** adonix's existing Google login, limited to `@hackillinois.org`, with `STAFF`/`ADMIN` roles. Judge sessions are tied to the event, last until the event ends, can be revoked at once, and are verified on every request with adonix's shared JWT secret (§7). |
+| Auth | **Judges:** passwordless. A one-tap sign-in link or a 6-digit code by email, or a single-use QR that admins generate for that judge at the check-in desk. This builds on adonix's existing sponsor email-code flow, with a new `JUDGE` role. **Staff and admins:** adonix's existing Google login, limited to `@hackillinois.org`, with `STAFF`/`ADMIN` roles. Judge sessions are tied to the event, last until the event ends, can be revoked at once, and are verified on every request with adonix's shared JWT secret (§7). |
 | Algorithm | Gavel-style pairwise comparison: each judge compares the project they just saw with the one before it, and a Thurstone model (the math from the Figma mock's `gavel.ts`) turns those votes into a ranking. The queue runs per room, with a coverage floor of 2 views per project, an atomic lease so no two judges are sent to the same table at once, a conflict list, and a hold on high-confidence flags. Room rankings feed a Pro and a General final in Round 2, so projects from different rooms are compared by people, not by an unconnected model. Round 2 opens at Round 1's end plus the 15-minute grace, the finalist set is frozen from that moment, and a ranking counts only if the server receives it before deliberation closes (§9). |
-| Right-table check | Every table gets a printed placard with a **room-qualified code** (the room letter + the 2-digit table number, e.g. `A12` = Room 4217, table 12), a **2-character check printed only on the placard** (`A12 · K7`) and a QR that encodes the **table**, never the project. The judge scans it, or types the code and the check, before notes, nominations and Submit open. A mismatch names the project that is really at that code. A code the app shows proves nothing, so the proof has to come off the placard. The proof is still weak (a photo of a placard proves only that someone saw it), so staff get review signals instead of a block (§4.1). |
+| Assigned tables | Judges check in for the event, follow the assigned room and table, and open the evaluation. The assignment authorizes notes, nominations and Submit. Printed table numbers remain as wayfinding, and existing staff and attendee presence have their own controls (§4.1). |
 | Table talk | **Off by default per event** until counsel signs off. With the team's spoken yes, the judge's phone records the table conversation: the audio is never stored, nobody's voice is identified, and the transcript becomes **descriptions** the judge keeps in their own notes. If the team says no, the judge dictates a private memo of their own voice after leaving the table. Highlights describe: they never compare, nominate or pick a winner (§4.2). |
-| Look | The HackIllinois 2027 brand, pushed toward rodeo / old west: wanted-poster paper cards, saloon wood bars, signpost wayfinding, rubber-stamp statuses, sheriff-star completion, and rosette rankings. Sources: the 2027 Figma Design System, Registration, Website and Theme Moodboard files. |
+| Look | Plain is the default, with a neutral palette, simple controls and no year artwork. The HackIllinois 2027 brand remains available as an event setting. |
 | Where it stands | `web/` is a working app on a mock adonix: the judge flow, Table talk, placards, the admin console and the production pass (headers, CSP, health check, deploy scripts) are built and tested (counts in §11). Not built: the adonix routes themselves, real email delivery, a live challenge for the placard QR, and an offline cache beyond the outbox (§13, §15). |
 
 ---
@@ -140,50 +140,11 @@ Every screen is in the clickable **JudgePrototype** in the design-system artifac
 | White on orange 3.2:1, muted text at 1.7–2.3:1 | Fails WCAG | Every pair tested at ≥ 4.5:1 in both themes (automated contrast checks in `design-system/tests/`) |
 | Cream and orange, no theme | Doesn't match the 2027 brand | 2027 brand + rodeo materials |
 
-### 4.1 Right-table check
+### 4.1 Assigned tables
 
-**Why a code is not enough.** The app can show the judge the table code, but a code the app shows proves nothing: the judge could type it from the queue without ever reading a placard. So the check asks for something only the placard carries.
+Judges check in once for the event. The next assignment names the room, table and team and offers a floor plan. **Open evaluation** shows notes, the demo status, nominations, and Submit. The assignment authorizes those actions without a camera, a placard code, or a second check-in. The server records when an evaluation opens for lease and recording policy. It does not treat the open as evidence of physical presence.
 
-**The placard.** One per table, US Letter, printed in advance and taped to the table or stood on a pole at eye level (MLH's advice). It carries:
-
-| Part | What it is |
-|---|---|
-| Room band | The room's colour, name, building and floor, so two rooms are never confused (Gold A, Teal B, Rose C, Sage D) |
-| Code | The **room-qualified table code**: the room letter + the 2-digit local table number. `A12` = Room 4217, table 12 |
-| Check | A **2-character check printed only on the placard**, after a dot: `A12 · K7` |
-| QR | `https://judging.hackillinois.org/t/<CODE>?k=<k>` — the **table**, never the project, and no personal data |
-| Blank | A slot for the project name, filled by hand, so a team that moves needs no reprint |
-
-**Codes and checks.**
-- A room's letter plus its 2-digit table number: A = Room 4217 (Pro, A01–A28), B = 4218 (Pro, B01–B28), C = 4219 (General, C01–C28), D = 1404 (General, D01–D32). 116 tables.
-- The check is drawn per **table** (not per project) from the look-alike-free alphabet `ACDEFHJKMNPRTUVWXY23479` (23 characters, 529 checks): no `0/O`, `1/I/L`, `5/S`, `6/G`, `8/B` and no `Q`. A typed `Z` reads as `2`, so the canonical `A14 · W2` is inside the alphabet and nothing collides.
-- The check never reaches a judge's phone before arrival: not in `NextProject`, not in the room plan, not in the judge's own payload. Only staff, who print the run, can read it.
-
-**The QR and the `/t` swap.** `k = base64url(HMAC-SHA256(GAVIL_PLACARD_SECRET, eventId|code|check))`, the full 43-character tag. The secret lives in adonix.
-
-`GET /t/<CODE>?k=…` **never changes judging state**. It checks `k` with a read-only `POST /judging/placards/check/`, then swaps it for a signed, httpOnly, `SameSite=Lax` **scan grant** cookie (`gavil_scan`, path `/judge`, 120 s, single use) bound to the session and the table, and redirects to `/judge/evaluate?at=<CODE>&via=scan` **with no token in the URL**. The evaluate screen runs the check with **one** POST, and the arrive action takes `k` out of the grant. The grant is claimed before the call and given back if the call never reached the server. A signed-out scan waits in a signed cookie through sign-in, and `next=` never carries `k`. `/t/<CODE>` is rate limited to 600 requests a minute per verified session (per visitor IP before sign-in), generous enough for a venue behind one NAT address. The arrival's `clientId` comes from the grant's nonce, so adonix answers a replay as the same arrival.
-
-**The arrival API.** `POST /judging/visits/:id/arrive/` takes `{ judgeId, clientId, method: "scan" | "typed" | "name", code, check?, k? }`. The checks run in this order:
-1. `409 WrongJudge` if the body names another judge. A replayed `clientId` changes nothing.
-2. **The code part decides the table.** Another table is `409 WrongTable`, an empty or out-of-range one is `409 UnknownTable`, both with an `ArrivalProblem`. **No check is asked for a wrong table** (an honest mistake). A malformed code is `400 BadTableCode`.
-3. The lease: `409 LeaseEnded` unless the visit can be revived.
-4. **The proof.** A scan needs that table's `k` (`422 BadScan`). A typed code needs the check: `422 CheckRequired` without it, `422 BadCheck { triesLeft }` when it is wrong, and `429 CheckLocked` after 5 wrong checks for that table by that judge (counted across their visits). A check holding a character no check ever has (O, 0, I, 1, L, S, 5, G, 6, B, 8, Q) is a misreading, not a guess: a hint, and no miss counted.
-5. The server stamps the time.
-
-**What the judge sees.** A match is a stamp, and the notes open. A mismatch names the project that is really there:
-
-> **A14 is LedgerLite. NeuralMesh is at A12.**
-> Same room: A12 is 2 tables before A14.
-
-An unknown code says so: "No project is at A13", "There's no table D56", "Table codes start with A, B, C, D".
-
-**The name fallback is an attestation, not proof.** No placard, or it will not scan: the judge asks the team its name and taps "Yes, they're NeuralMesh". That opens the notes, but it is **recorded** (`arrivedBy: "name"`), it raises **one staff placard task** for that table, and that evaluation's **nominations are held** — the notes count for coverage, the nominations count for nothing until a scan or a typed check lands at that visit (within 10 minutes of the Submit, from whatever screen the phone shows by then) or staff press **Placard OK** on the task. A name check cannot file an absent report (`409 NeedsPlacard`) and cannot start Table talk (`409 PlacardRequired`).
-
-**Staff tasks.** The Overview task list carries the floor's work: `absent`, `cant-find`, `placard`, `help`, `skip-note`. **Placard OK** confirms the placard and releases the held nominations; **Restore** puts a team back; **Confirm absent** keeps it held. The placards print from `GET /judging/admin/placards/`: every table in every room's range with its code, check, room and QR.
-
-**Two-phase visits.** The lease starts **en route** (4 minutes, never extended; when it runs out the table goes back to the queue with no penalty, no skip, no absent report and no staff task) and becomes **at table** (10 minutes, renewed while the evaluate screen is open) when the check matches.
-
-**What it does not prove.** The QR is a weak attestation, and the contract says so. A photo of a placard proves that someone saw that placard, not that the judge is standing there now, and a typed check can be copied the same way. What limits it: a proof only ever counts for the judge's own leased table, and the Judges tab watches for abuse with two signals, proofs in two different rooms under 60 seconds apart with no staff room move between them, and two or more proofs with no time to walk. A scan the judge did not make by pointing a camera is at least recorded as such: a link opened signed out waits in a cookie and is posted by the sign-in that follows, the arrival then carries `carried: true`, and the Judges tab lists it as a visit signal. It blocks nothing and never flags a judge alone. What would make the proof strong is a live challenge that a photo cannot carry (a code the team's attendee app or staff show and rotate every minute, checked by adonix); it needs the attendee app and an adonix endpoint and is not built (§15). Rotating the checks per round (a reprint) is the other fix if it is ever needed.
+Table numbers and printed placards are for wayfinding and existing team/staff presence. On a judge's phone, a legacy placard link opens their current assignment. Reporting an absence still goes through the leased project and the staff follow-up workflow. Staff desk sign-in QR codes remain separate and require confirmation before a session is created.
 
 ### 4.2 Table talk
 

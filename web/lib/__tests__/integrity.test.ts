@@ -602,17 +602,17 @@ describe("the team's name is an attestation, not proof", () => {
     })
 })
 
-describe("skips need the table (no-arrival skip, can't find never penalizes)", () => {
-    it("an absent report with no arrival is refused and cools nothing; can't-find defers without any report", async () => {
+describe("skips check the assignment and can't find never penalizes", () => {
+    it("an absent report for an unassigned project is refused; can't-find defers the assignment without a report", async () => {
         const n = await judge("j1").judging.next()
         const e = await rejection(
             judge("j1").judging.skip({
                 clientId: cid(),
-                projectId: "p01",
+                projectId: "p02",
                 reason: "absent",
             }),
         )
-        expect(e.code).toBe("NotArrived")
+        expect(e.code).toBe("NotYourVisit")
         await judge("j1").judging.deferVisit(n.visit!.id)
         expect(project("p01")).toMatchObject({ held: false })
         expect(project("p01").absentReports ?? []).toEqual([])
@@ -721,7 +721,7 @@ describe("skips need the table (no-arrival skip, can't find never penalizes)", (
 })
 
 describe("saveDraft is validated like an evaluation", () => {
-    it("refuses tables the judge isn't at, other rooms, held and conflicted projects, ineligible prizes", async () => {
+    it("refuses unassigned tables, other rooms, held and conflicted projects, and ineligible prizes", async () => {
         const j1 = judge("j1")
         expect(
             (await rejection(j1.judging.saveDraft("p17", "", []))).code,
@@ -736,10 +736,6 @@ describe("saveDraft is validated like an evaluation", () => {
             (await rejection(j1.judging.saveDraft("p02", "", []))).code,
         ).toBe("NotYourVisit")
         await j1.judging.next()
-        expect(
-            (await rejection(j1.judging.saveDraft("p01", "", []))).code,
-        ).toBe("NotArrived")
-        await goToNext("j1")
         expect(
             (await rejection(j1.judging.saveDraft("p01", "", ["useless"])))
                 .code,
@@ -1611,19 +1607,18 @@ describe("concurrent requests: each is one transaction (double taps, races with 
         expect(project(a.project!.id).views).toBe(0)
     })
 
-    it("a refused write frees its clientId: the same id works once the judge is at the table", async () => {
+    it("a refused write frees its clientId: a held assignment can be submitted once restored", async () => {
         const n = await judge("j1").judging.next()
         const input = evalInput(n.project!.id, "retry-me")
+        const assigned = project(n.project!.id)
+        assigned.held = true
         expect(
             await rejection(judge("j1").judging.submitEvaluation(input)),
-        ).toMatchObject({ code: "NotArrived" })
-        await judge("j1").judging.arrive(
-            n.visit!.id,
-            typed(n.project!.tableCode),
-        )
-        const r = await judge("j1").judging.submitEvaluation(input)
-        expect(r.evaluation.clientId).toBe("retry-me")
-        expect(project(n.project!.id).views).toBe(1)
+        ).toMatchObject({ code: "Held" })
+        assigned.held = false
+        const result = await judge("j1").judging.submitEvaluation(input)
+        expect(result.evaluation.clientId).toBe("retry-me")
+        expect(assigned.views).toBe(1)
     })
 })
 

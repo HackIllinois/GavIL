@@ -19,12 +19,12 @@ const have = fs.existsSync(path.join(ds, "tokens.json"))
 
 describe("art()", () => {
     it("is the picture's url under /brand/ and its own pixel size", () => {
-        expect(art("lockup")).toEqual({
+        expect(art("lockup", "sunset")).toEqual({
             src: "/brand/hackillinois-lockup.svg",
             width: 221,
             height: 73,
         })
-        expect(art("signpost")).toEqual({
+        expect(art("signpost", "sunset")).toEqual({
             src: "/brand/derived/signpost.webp",
             width: 718,
             height: 1135,

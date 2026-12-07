@@ -59,7 +59,7 @@ describe("5 · the scan grant stays SameSite=Lax", () => {
 })
 
 describe("10 · a signed-out /t scan costs the server nothing", () => {
-    it("200 scans: no API call at all, a stateless pending cookie each time, no throttle needed", async () => {
+    it("200 scans: no API call at all, no pending scan cookie", async () => {
         for (let i = 0; i < 200; i++) {
             const res = await GET(
                 new NextRequest(`http://localhost:3107/t/A12?k=${K}`),
@@ -68,7 +68,7 @@ describe("10 · a signed-out /t scan costs the server nothing", () => {
             expect(res.status).toBe(303)
             expect(res.headers.get("location")).toContain("/login?next=")
             expect(res.headers.get("location")).not.toContain(K)
-            expect(res.cookies.get(PENDING_SCAN_COOKIE)?.value).toBeTruthy()
+            expect(res.cookies.get(PENDING_SCAN_COOKIE)).toBeUndefined()
         }
         expect(server.getApi).not.toHaveBeenCalled()
     })

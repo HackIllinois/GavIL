@@ -1739,6 +1739,7 @@ export function flushOutbox(
     send: (item: OutboxItem) => Promise<ActionOutcome>,
     nowIso: () => string = () => new Date().toISOString(),
     timeoutMs: number = SEND_TIMEOUT_MS,
+    retireArrivals = false,
 ): Promise<FlushReport> {
     let running = flushing.get(kv)
     if (!running) flushing.set(kv, (running = new Map()))
@@ -1752,6 +1753,7 @@ export function flushOutbox(
         send,
         nowIso,
         timeoutMs,
+        retireArrivals,
     ).finally(() => {
         if (m.get(key) === p) m.delete(key)
     })
@@ -1765,6 +1767,7 @@ async function flushQueue(
     send: (item: OutboxItem) => Promise<ActionOutcome>,
     nowIso: () => string,
     timeoutMs: number,
+    retireArrivals: boolean,
 ): Promise<FlushReport> {
     const report: FlushReport = {
         sent: 0,
@@ -1783,6 +1786,16 @@ async function flushQueue(
         const item = readQueue(kv, s)[0]
         if (!item) return report
         const foreign = item.judgeId !== s.judgeId
+        if (retireArrivals && !foreign && item.kind === "arrival") {
+            const removed = await exclusive(s, () => {
+                removeQueued(kv, s, item.clientId)
+                return !readQueue(kv, s).some(
+                    (x) => x.clientId === item.clientId,
+                )
+            })
+            if (!removed) return { ...report, storageError: true }
+            continue
+        }
         if (!foreign && item.waitFor) {
             const waitKey = flightKey(item.judgeId, item.waitFor)
             const pending = flights(kv).get(waitKey)

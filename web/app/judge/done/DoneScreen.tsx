@@ -9,10 +9,9 @@ import {
     TableProgress,
     Wayfinding,
 } from "@/components"
-import type { PlacardScan, Round2State } from "@/lib/judge-ui"
+import type { Round2State } from "@/lib/judge-ui"
 import { JudgeScreen } from "../JudgeScreen"
 import { useJudge } from "../JudgeContext"
-import { ScanNote } from "../ScanNote"
 import { TalkFollowUp } from "../TalkFollowUp"
 import { useJudgeOutbox } from "../useJudgeOutbox"
 import { WinStar } from "../WinStar"
@@ -21,8 +20,7 @@ import { WinStar } from "../WinStar"
  * Round 1 complete. Work still on the phone (an evaluation saved at time-up) is sent from here,
  * and anything unsent or refused is shown by the frame while the replay window is still open;
  * when something left the phone the page is read again (its counts change, or a comparison is now
- * owed and the page routes there). A placard scanned right after the last Submit is sent once to
- * the code-only check (ScanNote). A memo about the table just left is offered below the sign.
+ * owed and the page routes there). A memo about the table just left is offered below the sign.
  */
 export function DoneScreen({
     timeUp,
@@ -32,7 +30,6 @@ export function DoneScreen({
     round2 = "soon",
     dueBy,
     prize,
-    scan,
     talk,
     talkEngine = "mic",
 }: {
@@ -46,7 +43,6 @@ export function DoneScreen({
     /** "9:15 PM": when deliberation closes, if the event has set a time. */
     dueBy?: string
     prize: { id: string; name: string; room: string }
-    scan?: PlacardScan | null
     talk?: { enabled: boolean; llm: boolean; maxSeconds: number }
     talkEngine?: "fixture" | "mic"
 }) {
@@ -91,7 +87,6 @@ export function DoneScreen({
                 </ActionBar>
             }
         >
-            <ScanNote scan={scan} where="done" cleanUrl="/judge/done" />
             <WinStar />
             <h1 className="gv-h1 gj-center">Round 1 complete</h1>
             <p className="gv-lede gj-center">

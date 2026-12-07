@@ -2,11 +2,11 @@
  * How many judges does Round 1 need? A Monte Carlo model of the queue's main rules (design doc
  * §9: coverage first, then Gavel's most-informative pick with ε exploration, compare the last
  * two) with the real belief update (lib/gavel.ts), over a made-up event. It is not lib/queue.ts:
- * walking distance, presence, deferrals and waits are left out and coverage ties break at
+ * table-to-table distance, changing presence and deferrals are left out and coverage ties break at
  * random, so its numbers are planning estimates.
  *
  *   npx vite-node scripts/capacity-sim.ts            # the default sweep (prints a Markdown table)
- *   npx vite-node scripts/capacity-sim.ts -- --projects 250 --rooms 6 --window 120 --demo 3
+ *   npx vite-node scripts/capacity-sim.ts -- --projects 300 --rooms 6 --absent 0 --seeds 2000
  *
  * The event: `projects` split evenly over `rooms`, judges split evenly over the rooms (judges stay
  * in their room, so each room is its own comparison graph). Every project has a hidden true
@@ -16,7 +16,9 @@
  * lost, then the next table). Visit times are drawn per visit, so judges drift out of step.
  *
  * What it reports, averaged over `seeds` runs:
- * - views: evaluations per project (min / mean) and the share with at least 3;
+ * - present projects: evaluations per project (min / mean) and the share with at least 3;
+ * - all projects, including unstaffed rooms and absences: runs with at least 1 or 2 distinct
+ *   judges evaluating every project before the cutoff;
  * - top-3 recall: of each room's true top 3, the share that ends in the room's estimated top 3
  *   (the Round 2 finalists come from that top 3, §9);
  * - best-in-top-3: how often each room's truly best project makes its estimated top 3.
@@ -74,6 +76,7 @@ function dur(rng: Rng, mean: number): number {
 
 interface RoomResult {
     views: number[]
+    minCoverage: number
     trueTop3: Set<number>
     estTop3: Set<number>
     best: number
@@ -110,7 +113,13 @@ function runRoom(n: number, judges: number, o: Opts, rng: Rng): RoomResult {
             .map((_, i) => i)
             .filter((i) => !j.seen.has(i) && !leased[i])
         if (cand.length === 0) {
-            j.t = o.window // nothing left for this judge
+            // Wait for the first still-unseen table to free up, if there is one.
+            j.t = Math.min(
+                o.window,
+                ...busyUntil
+                    .filter(({ p }) => !j.seen.has(p))
+                    .map(({ at }) => at),
+            )
             continue
         }
         // Coverage first: fewest views counting active leases (all leases are excluded above).
@@ -164,6 +173,7 @@ function runRoom(n: number, judges: number, o: Opts, rng: Rng): RoomResult {
         .sort((a, b) => items[b].mu - items[a].mu)
     return {
         views: views.filter((_, i) => !absent[i]),
+        minCoverage: Math.min(...views),
         trueTop3: new Set(present.slice(0, 3)),
         estTop3: new Set(byEst.slice(0, 3)),
         best: present[0],
@@ -174,20 +184,38 @@ export interface SimResult {
     minViews: number
     meanViews: number
     atLeast3: number
+    allSeenOnce: number
+    allSeenTwice: number
     top3Recall: number
     bestInTop3: number
 }
 
 export function simulate(o: Opts): SimResult {
+    if (
+        ![o.projects, o.rooms, o.seeds].every(
+            (n) => Number.isSafeInteger(n) && n > 0,
+        ) ||
+        o.rooms > o.projects ||
+        !Number.isSafeInteger(o.judges) ||
+        o.judges < 0
+    )
+        throw new Error(
+            "Use positive project, room and seed counts, at least one project per room, and a nonnegative judge count.",
+        )
+
     let minV = 0,
         meanV = 0,
         ge3 = 0,
+        allSeenOnce = 0,
+        allSeenTwice = 0,
         rec = 0,
         best = 0,
-        rooms = 0
+        rooms = 0,
+        eventsWithPresentProjects = 0
     for (let s = 0; s < o.seeds; s++) {
         const rng = mulberry32(1000 + s)
         let mins = Infinity
+        let minCoverage = Infinity
         for (let r = 0; r < o.rooms; r++) {
             const n =
                 Math.floor(o.projects / o.rooms) +
@@ -195,24 +223,33 @@ export function simulate(o: Opts): SimResult {
             const jn =
                 Math.floor(o.judges / o.rooms) +
                 (r < o.judges % o.rooms ? 1 : 0)
-            const res = runRoom(n, Math.max(jn, 1), o, rng)
+            const res = runRoom(n, jn, o, rng)
+            minCoverage = Math.min(minCoverage, res.minCoverage)
+            if (!res.views.length) continue
             mins = Math.min(mins, ...res.views)
             meanV += res.views.reduce((a, b) => a + b, 0) / res.views.length
             ge3 += res.views.filter((v) => v >= 3).length / res.views.length
             let hit = 0
             for (const t of res.trueTop3) if (res.estTop3.has(t)) hit++
-            rec += hit / 3
+            rec += hit / res.trueTop3.size
             best += res.estTop3.has(res.best) ? 1 : 0
             rooms++
         }
-        minV += mins
+        if (mins < Infinity) {
+            minV += mins
+            eventsWithPresentProjects++
+        }
+        if (minCoverage >= 1) allSeenOnce++
+        if (minCoverage >= 2) allSeenTwice++
     }
     return {
-        minViews: minV / o.seeds,
-        meanViews: meanV / rooms,
-        atLeast3: ge3 / rooms,
-        top3Recall: rec / rooms,
-        bestInTop3: best / rooms,
+        minViews: minV / Math.max(1, eventsWithPresentProjects),
+        meanViews: meanV / Math.max(1, rooms),
+        atLeast3: ge3 / Math.max(1, rooms),
+        allSeenOnce,
+        allSeenTwice,
+        top3Recall: rec / Math.max(1, rooms),
+        bestInTop3: best / Math.max(1, rooms),
     }
 }
 
@@ -229,15 +266,17 @@ function parse(argv: string[]): Partial<Opts> & { sweep: boolean } {
 }
 
 const pct = (x: number) => `${Math.round(x * 100)}%`
+const eventRate = (count: number, seeds: number) =>
+    `${count}/${seeds} (${((100 * count) / seeds).toFixed(2)}%)`
 const row = (o: Opts, r: SimResult) =>
-    `| ${o.window} min | ${o.demo} min | ${o.judges} | ${r.minViews.toFixed(1)} | ${r.meanViews.toFixed(1)} | ${pct(r.atLeast3)} | ${pct(r.top3Recall)} | ${pct(r.bestInTop3)} |`
+    `| ${o.window} min | ${o.demo} min | ${o.judges} | ${eventRate(r.allSeenOnce, o.seeds)} | ${eventRate(r.allSeenTwice, o.seeds)} | ${r.minViews.toFixed(1)} | ${r.meanViews.toFixed(1)} | ${pct(r.atLeast3)} | ${pct(r.top3Recall)} | ${pct(r.bestInTop3)} |`
 
 function main() {
     const a = parse(process.argv.slice(2))
     console.log(
-        "| Window | Demo | Judges | Min views | Mean views | ≥3 views | Top-3 recall | Best in top 3 |",
+        "| Window | Demo | Judges | All projects ≥1 | All projects ≥2 | Min views | Mean views | ≥3 views | Top-3 recall | Best in top 3 |",
     )
-    console.log("|---|---|---|---|---|---|---|---|")
+    console.log("|---|---|---|---|---|---|---|---|---|---|")
     if (!a.sweep) {
         const o = { ...DEFAULTS, ...a }
         console.log(row(o, simulate(o)))

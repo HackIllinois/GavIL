@@ -370,3 +370,9 @@
 :root[data-theme="plain"] .gj-themeswitch {
     display: none;
 }
+
+@media (min-width: 768px) {
+    [data-theme="plain"] .gv-shell {
+        max-width: calc(var(--phone-max) * 2);
+    }
+}

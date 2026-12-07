@@ -71,7 +71,6 @@ import {
     EVENT_ID,
     forJudge,
     GRACE_SECONDS,
-    hasPlacardProof,
     MAX_OFFLINE_SECONDS,
     normalizeArrivalInput,
     normalizeCheck,
@@ -1134,7 +1133,11 @@ function seatingOf(s: MockStore, judgeId: string) {
     const seatedAt = () => {
         const lastSeat = [...myVisits]
             .reverse()
-            .find((v) => v.phase === "at_table" && !!v.arrivedAt)
+            .find(
+                (v) =>
+                    v.phase === "at_table" &&
+                    !!(v.arrivedAt || v.evaluationStartedAt),
+            )
         return (
             myVisits.find(
                 (v) => v.status === "active" && v.phase === "at_table",
@@ -1862,8 +1865,7 @@ export function createMockApi(session: SessionPayload | null): GavilApi {
             (v) => v.judgeId === j.id && v.projectId === p.id,
         )
         const last = mine[mine.length - 1]
-        if (!last || last.status !== "skipped" || !last.arrivedAt)
-            return undefined
+        if (!last || last.status !== "skipped") return undefined
         const at = Date.parse(prev.skipped.at ?? prev.submittedAt ?? "")
         if (
             !Number.isFinite(at) ||
@@ -1954,7 +1956,7 @@ export function createMockApi(session: SessionPayload | null): GavilApi {
             .find(
                 (v) =>
                     v.judgeId === j.id &&
-                    !!v.arrivedAt &&
+                    !!(v.arrivedAt || v.evaluationStartedAt) &&
                     v.status === "expired" &&
                     canRevive(j, v),
             )
@@ -2661,16 +2663,19 @@ export function createMockApi(session: SessionPayload | null): GavilApi {
                 )
         const usedBy = proof ? recalled(s.talkReceipts, proof.key) : undefined
         const counts = (() => {
-            if (!proof || !evaluated?.arrivedAt) return null
+            if (!proof || !evaluated) return null
             const c = proof.claims
             const issued = Date.parse(c.issuedAt)
             if (c.visitId !== evaluated.id) return null
             if (issued > at + CONSENT_SKEW_SECONDS * 1000) return null
             if (usedBy !== undefined && usedBy !== input.clientId) return null
             if (c.mode === "table") {
-                if (!c.consentAt || !hasPlacardProof(evaluated)) return null
-                if (!consentWithin(c.consentAt, evaluated.arrivedAt, issued))
-                    return null
+                if (!c.consentAt || evaluated.arrivedBy === "name") return null
+                const started =
+                    evaluated.arrivedAt ??
+                    evaluated.evaluationStartedAt ??
+                    evaluated.leasedAt
+                if (!consentWithin(c.consentAt, started, issued)) return null
             }
             return c
         })()
@@ -2786,7 +2791,7 @@ export function createMockApi(session: SessionPayload | null): GavilApi {
             new ApiError(
                 409,
                 "NotArrived",
-                `Check in at ${p.tableCode} first: scan or type the code on the placard.`,
+                `Open your evaluation for ${p.tableCode} first.`,
             )
         const upload = purpose === "transcribe"
         const { st, lapsedLeftAt, seatedAt } = seatingOf(s, j.id)
@@ -2808,20 +2813,25 @@ export function createMockApi(session: SessionPayload | null): GavilApi {
                                 : NaN
                     return { v, ended: ended ?? NaN }
                 })
-                .find((x) => !!x.v.arrivedAt && Number.isFinite(x.ended))
+                .find(
+                    (x) =>
+                        Number.isFinite(x.ended) &&
+                        (x.v.status !== "expired" ||
+                            !!(x.v.arrivedAt || x.v.evaluationStartedAt)),
+                )
         }
         let visit: Visit | undefined
         /** A queued table upload: when the judge left the table it was recorded at. */
         let leftTableAt: number | undefined
         if (!upload) {
             // Highlights for a receipted transcript: bound to the receipt's visit.
-            visit = mine.find((v) => v.id === opts.visitId && !!v.arrivedAt)
+            visit = mine.find((v) => v.id === opts.visitId)
             if (!visit) throw notArrived()
         } else if (mode === "table") {
             // At the table (after the placard check): the visit the judge is sitting at,
             // also once its hold lapsed mid-demo (the memo rule's "still seated").
             const seated = seatedAt()
-            if (seated?.projectId === p.id && seated.arrivedAt) visit = seated
+            if (seated?.projectId === p.id) visit = seated
             else {
                 const left = leftAt()
                 // A recording the phone queued because its upload failed at the table
@@ -2877,7 +2887,7 @@ export function createMockApi(session: SessionPayload | null): GavilApi {
         if (mode === "table" && upload) {
             // Placard proof (a scan or the typed check) at this visit, even after a
             // team-name check: hasPlacardProof, the same rule as an absent report.
-            if (!hasPlacardProof(visit))
+            if (visit.arrivedBy === "name")
                 throw new ApiError(
                     409,
                     "PlacardRequired",
@@ -2894,7 +2904,9 @@ export function createMockApi(session: SessionPayload | null): GavilApi {
             consentAt =
                 consentWithin(
                     opts.consentAt,
-                    visit.arrivedAt!,
+                    visit.arrivedAt ??
+                        visit.evaluationStartedAt ??
+                        visit.leasedAt,
                     now,
                     leftTableAt,
                 ) ?? undefined
@@ -3964,7 +3976,10 @@ export function createMockApi(session: SessionPayload | null): GavilApi {
                     throw e
                 }
             },
-            async renewVisit(visitId, scope?: JudgeScoped) {
+            async renewVisit(
+                visitId,
+                scope?: JudgeScoped & { startEvaluation?: boolean },
+            ) {
                 const j = me()
                 assertJudge(j, scope)
                 sweep(s)
@@ -3991,7 +4006,12 @@ export function createMockApi(session: SessionPayload | null): GavilApi {
                 // brought back here (next() revives a lapsed table under canRevive's rules).
                 if (v.status === "active" && !pastGrace(s, Date.now())) {
                     // En route the walk window is fixed: renewing never stretches it.
-                    if (v.phase === "en_route") return delay(v)
+                    if (v.phase === "en_route") {
+                        if (!scope?.startEvaluation) return delay(v)
+                        v.phase = "at_table"
+                        v.evaluationStartedAt = iso(Date.now())
+                        delete v.releasedAt
+                    }
                     v.leaseExpiresAt = iso(Date.now() + LEASE_SECONDS * 1000)
                     return delay(v)
                 }
@@ -3999,7 +4019,7 @@ export function createMockApi(session: SessionPayload | null): GavilApi {
                     throw new ApiError(
                         409,
                         "LeaseEnded",
-                        `${projectOf(s, v.projectId).name} went back in the queue while you were on your way. No penalty: scan its placard if you're there, or open your next table.`,
+                        `${projectOf(s, v.projectId).name} went back in the queue while you were on your way. Open your next table to continue.`,
                     )
                 throw new ApiError(
                     409,
@@ -4119,11 +4139,15 @@ export function createMockApi(session: SessionPayload | null): GavilApi {
                             "NotYourVisit",
                             `You weren't sent to ${p.name}. Your table is on the evaluate screen.`,
                         )
-                    if (!v.arrivedAt || v.phase !== "at_table")
+                    if (
+                        v.status === "expired" &&
+                        !v.arrivedAt &&
+                        !canRevive(j, v)
+                    )
                         throw new ApiError(
                             409,
-                            "NotArrived",
-                            `Check in at ${p.tableCode} first: scan or type the code on the placard.`,
+                            "LeaseEnded",
+                            "This assignment has expired.",
                         )
                     if (pastGrace(s, Date.now()))
                         throw new ApiError(409, "RoundOver", "Round 1 is over.")
@@ -4255,12 +4279,6 @@ export function createMockApi(session: SessionPayload | null): GavilApi {
                                 "NotYourVisit",
                                 `You weren't sent to ${p.name}. Your table is on the evaluate screen.`,
                             )
-                        if (!visit.arrivedAt || visit.phase !== "at_table")
-                            throw new ApiError(
-                                409,
-                                "NotArrived",
-                                `Check in at ${p.tableCode} first: scan or type the code on the placard.`,
-                            )
                     }
                     // Made after the judge reached the table (an edit: after the first version).
                     // A first evaluation may land in the grace window (the table they were at);
@@ -4269,9 +4287,19 @@ export function createMockApi(session: SessionPayload | null): GavilApi {
                     const at = writeTime(input, {
                         notBefore: edit
                             ? st.evaluatedAt.get(p.id)
-                            : Date.parse(visit!.arrivedAt!),
+                            : Date.parse(visit!.arrivedAt ?? visit!.leasedAt),
                         deadline: edit ? "end" : "grace",
                     })
+                    if (
+                        visit?.status === "expired" &&
+                        !visit.arrivedAt &&
+                        staleAbsentReport(j, visit, at)
+                    )
+                        throw new ApiError(
+                            409,
+                            "LeaseEnded",
+                            "This assignment has expired.",
+                        )
                     return { p, prev, edit, visit, at, revision }
                 }
                 /**
@@ -4332,7 +4360,7 @@ export function createMockApi(session: SessionPayload | null): GavilApi {
                     const pending = edit
                         ? !!prev?.nominationsPending
                         : !!visit &&
-                          !hasPlacardProof(visit) &&
+                          visit.arrivedBy === "name" &&
                           !placardConfirmed(j, p, visit)
                     // Nominations close when Round 2 opens, and the finalists are taken then (CONTRACT
                     // §2). A first evaluation whose tap time was honoured inside the grace window can
@@ -4462,6 +4490,27 @@ export function createMockApi(session: SessionPayload | null): GavilApi {
                             "NoteRequired",
                             "Add a short note for staff",
                         )
+                    if (!inScope(s, j, p))
+                        throw new ApiError(
+                            400,
+                            "WrongRoom",
+                            scopeMessage(s, j, p),
+                        )
+                    if (p.held)
+                        throw new ApiError(
+                            409,
+                            "Held",
+                            `${p.name} is on hold. Staff will sort it out.`,
+                        )
+                    if (
+                        input.reason !== "conflict" &&
+                        conflictReason(j, p, roundOf(j))
+                    )
+                        throw new ApiError(
+                            409,
+                            "Conflict",
+                            `You have a conflict with ${p.name}.`,
+                        )
                     const prev = st.evaluations.get(p.id)
                     if (prev && !prev.skipped)
                         throw new ApiError(
@@ -4478,26 +4527,14 @@ export function createMockApi(session: SessionPayload | null): GavilApi {
                             `You weren't sent to ${p.name}.`,
                         )
                     }
-                    if (
-                        input.reason !== "conflict" &&
-                        (!v.arrivedAt || v.phase !== "at_table")
-                    )
-                        throw new ApiError(
-                            409,
-                            "NotArrived",
-                            `Check the placard first: scan or type ${p.tableCode}, so we know you're at the right table.`,
-                        )
-                    if (input.reason === "absent" && !hasPlacardProof(v))
+                    if (input.reason === "absent" && v.arrivedBy === "name")
                         throw new ApiError(
                             409,
                             "NeedsPlacard",
                             `You checked in by the team's name, so they were here. If the table is empty now, scan the placard or type ${p.tableCode} and its check first.`,
                         )
                     const at = writeTime(input, {
-                        notBefore:
-                            input.reason === "conflict" || !v.arrivedAt
-                                ? undefined
-                                : Date.parse(v.arrivedAt),
+                        notBefore: Date.parse(v.arrivedAt ?? v.leasedAt),
                         deadline: input.reason === "absent" ? "end" : "grace",
                     })
                     if (input.reason === "absent" && v.status === "expired") {

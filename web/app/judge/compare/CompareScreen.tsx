@@ -27,13 +27,11 @@ import {
     continueSavedVote,
     recallPair,
     voteStep,
-    type PlacardScan,
 } from "@/lib/judge-ui"
 import { afterVote, castVote } from "../actions"
 import { JudgeScreen } from "../JudgeScreen"
 import { CompareNotesSheet } from "./CompareNotesSheet"
 import { useJudgeToast } from "../JudgeToast"
-import { ScanNote } from "../ScanNote"
 import { useJudgeOutbox } from "../useJudgeOutbox"
 import { useRoomWatch } from "../useRoomWatch"
 
@@ -65,7 +63,6 @@ export function CompareScreen({
     secondsLeft,
     totalSeconds,
     renderId,
-    scan,
     more = true,
 }: {
     task: CompareTask
@@ -74,12 +71,6 @@ export function CompareScreen({
     totalSeconds: number
     /** New on every server render: seeing it mount twice means the client cache brought it back. */
     renderId: string
-    /**
-     * A placard scanned right after Submit (/t forwards it here when a comparison is owed): sent
-     * once to the code-only check (ScanNote). The last, name-only table's placard releases its
-     * held nominations (S3).
-     */
-    scan?: PlacardScan | null
     /** More tables are owed after this vote and time isn't up: the button says "Next table", else "Finish Round 1". */
     more?: boolean
 }) {
@@ -327,7 +318,6 @@ export function CompareScreen({
             }
             notesFrom="compare"
         >
-            <ScanNote scan={scan} where="compare" cleanUrl="/judge/compare" />
             <div className="gv-step">{`Comparison ${task.number} · your last two projects`}</div>
             {already && !onPhone && sent !== "sending" ? (
                 <>

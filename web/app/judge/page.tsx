@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 import { Card, Icon, PathBadge } from "@/components"
 import { getApi } from "@/lib/api/server"
 import { clockTime } from "@/lib/format"
-import { CONFLICT_COPY, placardLabel } from "@/lib/judging"
+import { CONFLICT_COPY } from "@/lib/judging"
 import { CheckInBar, CheckInSignOut } from "./CheckInActions"
 import { JudgeScreen } from "./JudgeScreen"
 
@@ -94,7 +94,8 @@ export default async function CheckInPage() {
                 <ol className="gj-steps">
                     <li>
                         <b>1</b>
-                        {`Go to the table the app shows you. Scan the QR on its placard, or type the code and the 2 characters after the dot (like ${placardLabel(`${room.letter}12`, "K7")}), then spend about 5 minutes there.`}
+                        Go to the assigned table and open the evaluation. Spend
+                        about 5 minutes with the team.
                     </li>
                     {talk.enabled && (
                         <li>

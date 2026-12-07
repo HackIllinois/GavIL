@@ -111,7 +111,11 @@ describe("the table's place in the room", () => {
     })
 
     it("the en-route progress plaque reads 'Next table · 1 of ~12'", async () => {
-        const base = await evaluateProps({ position: 1, estimatedTotal: 12 })
+        const base = await evaluateProps({
+            position: 1,
+            estimatedTotal: 12,
+            draft: undefined,
+        })
         const enroute = {
             ...base,
             visit: {

@@ -49,7 +49,7 @@ export function FlagList({
                     as="h3"
                     prop="cactus-round"
                     title="No flagged projects"
-                    body="Every submission passed the deadline and registration checks. New Devpost syncs re-run them automatically."
+                    body="There are no open flags to review."
                 />
             </div>
         )

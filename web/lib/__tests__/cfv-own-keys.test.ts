@@ -203,7 +203,7 @@ describe("the sign-in page: ?error= and ?next= from any link", () => {
 
     it("a repeated ?next= signs in with no place to go next, instead of failing", async () => {
         const html = await render({ next: ["/judge", "/admin"] })
-        expect(html).toContain("Howdy, judge.")
+        expect(html).toContain("Judge sign-in")
         expect(html).toContain(
             "next=%2Fadmin",
         ) /* the staff link's own default place */

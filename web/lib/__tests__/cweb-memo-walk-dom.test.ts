@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * The screens' side of "a memo never runs at a table" (the Cweb verifier round, finding 1):
- * - the evaluate screen's "I'm at the table" ends a memo that is still running (a, the first
+ * - the evaluate screen's "Open evaluation" ends a memo that is still running (a, the first
  *   probe: the red tag kept ticking on a screen with no recorder);
  * - a table recording that starts finishes a running memo first (b: two recordings, one of them
  *   unstoppable);
@@ -230,7 +230,7 @@ async function evaluateProps() {
     }
 }
 
-describe("en route: 'I'm at the table' ends a memo that is still running", () => {
+describe("en route: 'Open evaluation' ends a memo that is still running", () => {
     it("stops it (keeping what was said), tells the judge, and leaves no recording behind", async () => {
         leftNeuralMesh()
         const props = await evaluateProps()
@@ -245,7 +245,7 @@ describe("en route: 'I'm at the table' ends a memo that is still running", () =>
         await flush(0)
         expect($("button.gv-rectag")).toBeTruthy()
 
-        press(byText(/I’m at the table/)!)
+        press(byText("Open evaluation")!)
         await flush(0)
 
         // no memo left running behind the screen that has no recorder
@@ -258,8 +258,7 @@ describe("en route: 'I'm at the table' ends a memo that is still running", () =>
         expect($(".gv-toast")!.textContent).toBe(
             "Memo stopped. Review it after you leave this table.",
         )
-        // and the check-in step is up
-        expect(byText(/Placard code|Scan/i)).toBeTruthy()
+        expect($("textarea")).toBeTruthy()
     })
 
     it("a memo that was only waiting for the microphone is cancelled, not left asking", async () => {
@@ -270,7 +269,7 @@ describe("en route: 'I'm at the table' ends a memo that is still running", () =>
         press($<HTMLButtonElement>("button.gv-rec__big--start")!)
         const memo = existingSession(scope, "p01", "memo")!
         expect(memo.getSnapshot().state).toBe("starting")
-        press(byText(/I’m at the table/)!)
+        press(byText("Open evaluation")!)
         await flush(0)
         expect(memo.getSnapshot().state).toBe("memo")
         expect(memo.getSnapshot().attemptsUsed).toBe(0)
@@ -281,7 +280,7 @@ describe("en route: 'I'm at the table' ends a memo that is still running", () =>
         const props = await evaluateProps()
         mount(wrap(h(EvaluateScreen as never, props as never)))
         await flush(0)
-        press(byText(/I’m at the table/)!)
+        press(byText("Open evaluation")!)
         await flush(0)
         expect($(".gv-toast")).toBeNull()
     })
@@ -302,8 +301,6 @@ describe("a table recording finishes a running memo first", () => {
                     projectName: "EcoLens",
                     talk,
                     optedOut: false,
-                    arrivedBy: "typed",
-                    confirmed: true,
                     engine: "fixture",
                     notes: () => "",
                     demo: null,
@@ -311,7 +308,7 @@ describe("a table recording finishes a running memo first", () => {
                     onSession: () => {},
                     onNominate: () => {},
                     onNotesLines: () => {},
-                    locked: false,
+                    evaluationOpen: true,
                 }),
             )
         }

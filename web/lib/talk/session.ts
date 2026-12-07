@@ -87,6 +87,8 @@ export interface TalkGate {
     projectOptedOut: boolean
     /** Table mode: the placard was scanned or typed at this visit (a team-name check does not count). */
     placard: boolean
+    /** Whether the server has opened the current evaluation in the current judge flow. */
+    evaluationOpen?: boolean
     /** Table mode: the visit was checked in by the team's name only. */
     byName: boolean
     /** AI summaries on (JudgeMe.talk.llm): the consent script names Anthropic. */
@@ -482,7 +484,9 @@ export class TalkSession {
         if (this.gate.byName)
             return "Table talk needs the placard. A team-name check-in can’t start it."
         if (!this.gate.placard)
-            return "Check the table first: scan its placard or type its code."
+            return this.gate.evaluationOpen === false
+                ? "Connect to use Table talk for this evaluation."
+                : "Check the table first: scan its placard or type its code."
         return null
     }
 
@@ -508,7 +512,9 @@ export class TalkSession {
             this.cancelTimers()
             const why = !e.allowed
                 ? (e.reason ?? "Table talk is off.")
-                : "Table talk needs the placard check."
+                : this.gate.evaluationOpen === false
+                  ? "The evaluation is no longer open."
+                  : "Table talk needs the placard check."
             this.set({
                 state: restingState(
                     this.mode,

@@ -17,7 +17,12 @@ import { ApiError } from "../api/client"
 import { mockPlacard } from "../api/mock"
 import type { SessionPayload } from "../api/types"
 import { publicOrigin } from "../auth/cookie"
-import { forgetSpentGrants, GRANT_COOKIE } from "../auth/grant"
+import {
+    forgetSpentGrants,
+    grantSecret,
+    GRANT_COOKIE,
+    mintGrant,
+} from "../auth/grant"
 import {
     CLEAR_COOKIE,
     MOCK_USERS,
@@ -100,7 +105,6 @@ import {
 } from "../../app/judge/actions"
 import { GET as googleRoute } from "../../app/auth/google/route"
 import { GET as logoutRoute } from "../../app/auth/logout/route"
-import { GET as placardRoute } from "../../app/t/[code]/route"
 
 const signInAs = (payload: SessionPayload) => {
     server.session = { token: "t", payload }
@@ -289,13 +293,10 @@ describe("W3-3 · a scan grant's arrival id comes from its nonce", () => {
     async function leased() {
         const n = await judge("j1").judging.next()
         const code = n.project!.tableCode
-        const t = await placardRoute(
-            new NextRequest(
-                `http://localhost:3107/t/${code}?k=${mockPlacard(code).k}`,
-            ),
-            { params: Promise.resolve({ code }) },
+        const cookie = mintGrant(
+            { sub: "j1", code, k: mockPlacard(code).k },
+            grantSecret()!,
         )
-        const cookie = t.cookies.get(GRANT_COOKIE)!.value
         server.jar.set(GRANT_COOKIE, cookie)
         server.calls = []
         return { visitId: n.visit!.id, code, cookie }

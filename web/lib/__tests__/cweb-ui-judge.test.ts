@@ -775,9 +775,8 @@ describe("EnRoute and the signpost", () => {
         const look = $(".gv-look")!.textContent!
         expect(look).toContain("Team: Ana, Dev, Kim") // first names only
         expect(look).not.toContain("Ruiz")
-        expect(look).toContain(
-            "scan the QR on its placard, or type the table code and the 2 characters after the dot",
-        )
+        expect(look).toContain("Walk to A12 · 3 min")
+        expect(look).not.toMatch(/scan|placard check/i)
     })
     it("'Can’t find it?' offers the floor plan and staff, says so once in the live region, then goes quiet", async () => {
         vi.useFakeTimers()

@@ -2,10 +2,9 @@
 /**
  * FINAL-WEB · night is reachable.
  *
- * The root layout has always read `gavil_theme` (sunset by default, or night), and nothing wrote
- * it: the night tokens, art and tests existed and no judge or staff member could reach them. A
- * one-tap Day/Night switch on My notes and in the admin header now writes the cookie (a year,
- * Lax, Secure on https) and sets `data-theme` at once.
+ * Plain is the event default. An explicitly branded event can use the Day/Night switch on
+ * My notes and in the admin header to write the cookie (a year, Lax, Secure on HTTPS) and set
+ * `data-theme` immediately.
  */
 import fs from "node:fs"
 import path from "node:path"
@@ -115,20 +114,22 @@ describe("where it is", () => {
         expect(src("app/admin/AdminFrame.tsx")).toContain("<ThemeSwitch")
         const layout = src("app/layout.tsx")
         expect(layout).toContain("THEME_COOKIE")
-        expect(layout).toContain("pageTheme(") // themeOf, or plain for a GAVIL_THEME=plain event
+        expect(layout).toContain("pageTheme(")
         expect(layout).not.toMatch(/gavil_theme/) // one name, in lib/theme.ts
     })
 })
 
 describe("event theme (GAVIL_THEME)", () => {
-    it("brand by default; plain only when set to plain", async () => {
+    it("uses Plain unless brand is explicitly selected", async () => {
         const { eventTheme, pageTheme } = await import("../theme")
-        expect(eventTheme({})).toBe("brand")
+        expect(eventTheme({})).toBe("plain")
         expect(eventTheme({ GAVIL_THEME: "Plain " })).toBe("plain")
-        expect(eventTheme({ GAVIL_THEME: "neon" })).toBe("brand")
-        expect(pageTheme("night", {})).toBe("night")
+        expect(eventTheme({ GAVIL_THEME: "neon" })).toBe("plain")
+        expect(eventTheme({ GAVIL_THEME: "Brand " })).toBe("brand")
+        expect(pageTheme("night", {})).toBe("plain")
         expect(pageTheme("night", { GAVIL_THEME: "plain" })).toBe("plain")
-        expect(pageTheme(undefined, { GAVIL_THEME: "plain" })).toBe("plain")
+        expect(pageTheme("night", { GAVIL_THEME: "brand" })).toBe("night")
+        expect(pageTheme(undefined, { GAVIL_THEME: "brand" })).toBe("sunset")
     })
     it("the Day/Night switch hides on a plain page (it has no night variant)", async () => {
         document.documentElement.setAttribute("data-theme", "plain")

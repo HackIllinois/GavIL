@@ -293,7 +293,8 @@ export function Round2Screen({ board }: { board: Round2Board }) {
             <div className="gv-step">{`Round 2 · ${board.prize.name} · Room ${board.prize.room}`}</div>
             <h1 className="gv-h1 gv-h1--sm">Rank the finalists</h1>
             <p className="gv-lede">
-                Watch each Devpost demo, then order them with the arrows.
+                Watch the demos, then drag the projects into order or use the
+                arrows.
             </p>
             {list.length > 0 ? (
                 <DeliberationBoard

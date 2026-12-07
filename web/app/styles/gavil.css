@@ -513,6 +513,11 @@ button.gv-table__name{appearance:none;border:0;margin:0;padding:0;background:non
 .gv-delib__noms{font:var(--type-label);font-weight:400;color:var(--ink-muted)}
 .gv-delib__meta{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-1) var(--space-2)}
 .gv-delib__meta .gv-link{margin-inline-start:calc(-1 * var(--space-1))}
+.gv-delib__drag{display:grid;align-content:center;justify-items:center;min-height:var(--tap-min);color:var(--ink-soft);cursor:grab;touch-action:none;user-select:none}
+.gv-delib__drag .gv-icon{width:var(--icon-sm);height:var(--icon-sm)}
+.gv-delib__item[data-rank-dragging]{outline:var(--stroke) dashed var(--line-strong);outline-offset:calc(-1 * var(--stroke))}
+.gv-delib__item[data-rank-dragging] .gv-delib__drag{cursor:grabbing}
+.gv-delib__item[data-rank-drop]{outline:var(--stroke-focus) solid var(--select);outline-offset:calc(-1 * var(--stroke-focus))}
 .gv-delib__move{display:flex;gap:var(--space-1)}
 .gv-delib__move .gv-btn{min-height:var(--tap-min);width:var(--tap-min);padding:0}
 .gv-delib__move .gv-icon{width:var(--icon-lg);height:var(--icon-lg)}

@@ -1,4 +1,4 @@
-<!-- @dsCard group="Screens" height=860 width=440 page subtitle="Clickable judge app on one phone (Sarah Kim, Room 4217). Every button works: check in, walk to the table (en route), the right-table check (scan or type A12 · K7; A14 shows the mismatch), Table talk after the team agrees (sample conversation, every failure state under States), evaluate, skip (5 routed reasons incl. busy), compare with recall, waiting for a table, My notes with highlights, offline queue, time up, Round 2." -->
+<!-- @dsCard group="Screens" height=860 width=440 page subtitle="Clickable judge app on one phone (Sarah Kim, Room 4217). Every button works: check in, walk to the table (en route), open the evaluation, Table talk after the team agrees (sample conversation, every failure state under States), evaluate, skip (5 routed reasons incl. busy), compare with recall, waiting for a table, My notes with highlights, offline queue, time up, Round 2." -->
 <!doctype html>
 <html lang="en" data-theme="night">
 <head><script>window.__gvErrors=[];addEventListener('error',function(e){__gvErrors.push(String(e.message||e.type))});addEventListener('unhandledrejection',function(e){__gvErrors.push('unhandled rejection: '+String(e.reason))});</script>
@@ -14,6 +14,11 @@
   /* On a phone the demo strip is one short row and the app fills whatever height is left (flex), so its bottom bar is
      always on screen at 390 x 844, whatever the strip measures. */
   @media (max-width:440px){.stage{height:100vh;height:100dvh;min-height:0;padding:0;gap:0}.phone{flex:1;min-height:0;height:auto;max-height:none;border-radius:0;box-shadow:none;width:100%}}
+  @media (min-width:768px){
+    :root[data-theme="plain"] .phone{width:calc(var(--space-12) * 20);max-width:calc(100% - var(--space-8));height:calc(100dvh - var(--space-12) - var(--space-6))}
+    :root[data-theme="plain"] .gv-pair__cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+    :root[data-theme="plain"] .gv-card:has(.signin){width:min(100%,calc(var(--space-12) * 10));margin-inline:auto}
+  }
   .scroll{flex:1;min-height:0;display:flex;flex-direction:column}
   .phone .gv-shell{height:100%;min-height:0}
   .phone .gv-shell__body{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
@@ -36,6 +41,7 @@
   .demo button[aria-pressed="true"]{background:var(--gold);color:var(--on-gold)}
   .demo button:focus-visible,.demo select:focus-visible{outline:var(--stroke-focus) solid var(--gold-on-ground);outline-offset:var(--stroke)}
   @media (max-width:440px){.demo{flex-wrap:nowrap;gap:var(--space-1);padding:var(--space-1);min-height:0;max-width:100%;overflow-x:auto;scrollbar-width:none;justify-content:flex-start}.demo::-webkit-scrollbar{display:none}.demo span{display:none}.demo button,.demo select{min-height:var(--tap-min);padding:0 var(--space-2);font:var(--type-label);white-space:nowrap}.demo select{max-width:calc(var(--space-12) + var(--space-6))}}
+  .desk-qr{display:block;width:min(100%,calc(var(--space-12) * 4));margin-inline:auto}
   .signin{display:flex;flex-direction:column;gap:var(--space-4);padding-top:var(--space-2)}
   .gv-h1.signin__howdy{font:var(--type-display-lg);font-family:var(--font-western);color:var(--on-ground);text-shadow:var(--shadow-title);margin:var(--space-2) 0 0;text-align:center}
   .field{display:flex;flex-direction:column;gap:var(--space-2)}
@@ -96,8 +102,6 @@
     {id:'p03',name:'PocketLab',slug:'pocketlab',path:'pro',table:'A20',tracks:[],tagline:'A $12 oscilloscope from a phone and a microcontroller.',description:'Turns a phone plus a cheap microcontroller into an oscilloscope and logic analyzer for intro EE labs.',team:'Sam Ortiz, Priya Nair, Jo Kim, Ben Wu',repo:'github.com/pocketlab/fw',commits:76},
     {id:'p08',name:'Atlas',slug:'atlas',path:'pro',table:'A22',tracks:[],tagline:'Indoor maps from a 30-second phone walkthrough.',description:'Walk a building with your phone for 30 seconds and Atlas builds a navigable indoor map with room labels.',team:'Theo Grant, Lia Novak, Max Ortiz',repo:'github.com/atlas-maps/atlas',commits:95}
   ];
-  // The phone knows only its own queue. Which project sits at any other code, and every check, are the server's
-  // (G.mockServer in this preview): the phone sends what the judge typed or scanned and shows what comes back.
   // Round 2: Sarah deliberates Best UI/UX in Room 2405. No Stripe-conflicted project (Tidal) appears.
   var FINALISTS=[{id:'p02',name:'EcoLens',path:'pro',table:'A17',nominations:9,href:'https://devpost.com/software/ecolens'},{id:'p01',name:'NeuralMesh',path:'pro',table:'A12',nominations:7,href:'https://devpost.com/software/neuralmesh'},{id:'p17',name:'CrisisMap',path:'general',table:'C05',nominations:6,href:'https://devpost.com/software/crisismap'},{id:'p10',name:'Lumen',path:'pro',table:'B07',nominations:4,href:'https://devpost.com/software/lumen'},{id:'p22',name:'Canopy',path:'general',table:'C21',nominations:3,href:'https://devpost.com/software/canopy'}];
   var BY={}; QUEUE.forEach(function(q){BY[q.id]=q;});
@@ -107,14 +111,13 @@
   function UNDO(){ return G.tokenMs('dur-undo',8000); }
   function WINDOW(){ return G.tokenMs('talk-window',900000); }
   function tok(n){ return getComputedStyle(document.documentElement).getPropertyValue('--'+n).trim(); }
-  // ?demo=1 turns on the presenter's strip (what a real judge does elsewhere: open the email, go offline, a staff member's
-  // clock, the States menu) and ?walk=0, which skips the walk and the table check (each table opens already checked, as if
-  // its QR was scanned); the States menu may also switch Table talk to this device's real microphone.
-  // Without it there is no strip at all and the app is the real flow.
+  // The presenter can skip the walk and optionally use this device's microphone.
   var QS=new URLSearchParams(location.search), DEMO=QS.get('demo')==='1', WALK=!(DEMO&&QS.get('walk')==='0');
-  // A placard opened with the phone's own camera lands here as ?at=A12&k=<signed token> (the web app's /t/A12?k= redirect).
-  // The app takes the token into memory at once and strips it from the address, then asks the server once (clientId).
-  var LINK=(function(){ var at=QS.get('at'), k=QS.get('k'); if(!at||!k) return null; try{ var u=new URL(location.href); ['at','k','via'].forEach(function(n){u.searchParams.delete(n);}); history.replaceState(null,'',u.pathname+u.search+u.hash); }catch(e){} return {code:at.toUpperCase(),k:k}; })();
+  // A sample desk QR opens this preview's account confirmation. It carries no real credential.
+  var DESK_SAMPLE=QS.get('desk')==='sample', deskUrl=new URL(location.href);
+  ['desk','at','k','via'].forEach(function(name){ deskUrl.searchParams.delete(name); });
+  if(deskUrl.href!==location.href) history.replaceState(null,'',deskUrl);
+  deskUrl.searchParams.set('desk','sample');
   var SKIP_TOAST={absent:'Skipped. We’ll send another judge later.',busy:'No penalty. It comes back to you after your next table.','cant-find':'Staff pinged. It moves to the end of your queue.',conflict:'Removed from your queue.',other:'Skipped. Your note went to staff.'};
   // Offline nothing reaches staff yet: the toast says so, and the ping waits in the queue.
   var SKIP_TOAST_OFF={absent:'Skipped. Saved on this phone; staff hear about it when you reconnect.',busy:'No penalty. It comes back to you after your next table.','cant-find':'Moved to the end of your queue. Staff get the ping when you reconnect.',conflict:'Removed from your queue.',other:'Skipped. Your note goes to staff when you reconnect.'};
@@ -126,7 +129,7 @@
   // What is saved on the phone of a kept highlight: its words and when, never the quote (the team's sentence) and never
   // an unreviewed suggestion.
   function slim(x){ return {id:x.id,kind:x.kind,concernKind:x.concernKind,demoStatus:x.demoStatus,segment:x.segment,text:x.text,at:x.at,certainty:x.certainty,marked:x.marked,state:x.state}; }
-  function slimEvals(ev){ var o={}; Object.keys(ev).forEach(function(id){ var e=Object.assign({},ev[id]); if(e.hl) e.hl=e.hl.filter(isKept).map(slim); o[id]=e; }); return o; }
+  function slimEvals(ev){ var o={}; Object.keys(ev).forEach(function(id){ var e=Object.assign({},ev[id]); if(e.hl) e.hl=e.hl.filter(isKept).map(slim); delete e.arrival; o[id]=e; }); return o; }
   // A memo is offered on the walk (or while waiting, or at the end of Round 1) about the table just left, when Table talk
   // gave nothing there: the team said no or opted out, both tries were used, or it failed. Never when Table talk is off for
   // the event, and never when this phone's microphone can't work (blocked or unsupported).
@@ -147,37 +150,29 @@
   // Day or night is the page's own data-theme (the web app keeps the choice in a cookie; these previews are one page per theme, so they do not).
   function themeNow(){ return document.documentElement.getAttribute('data-theme')==='night'?'night':'sunset'; }
   function isJudging(s,b){ var j=function(x){ return x==='evaluate'||x==='enroute'||x==='waiting'||x==='compare'||x==='held'; }; return j(s)||(s==='notes'&&j(b)); }
-  // Facing a placard, higher numbers are to your left: Room 4217 is 4 rows of 7, counting up from the door.
+  // Facing the table signs, higher numbers are to your left: Room 4217 is 4 rows of 7, counting up from the door.
   var WORDS=['','one','two','three','four','five','six'];
   function directions(from,to){ var a=+from.slice(1)-1, b=+to.slice(1)-1, dc=(b%7)-(a%7), dr=Math.floor(b/7)-Math.floor(a/7), parts=[];
     if(dr) parts.push(WORDS[Math.abs(dr)]+(Math.abs(dr)===1?' row ':' rows ')+(dr>0?'further from the door':'toward the door'));
     if(dc) parts.push(WORDS[Math.abs(dc)]+(Math.abs(dc)===1?' table ':' tables ')+'to your '+(dc<0?'right':'left'));
     return parts.join(', ')||'right here'; }
-  var IDLE_CHECK={state:'idle',via:null,result:null,raw:'',triesLeft:undefined,proof:null,pending:null};
-  function fresh(){ return {phase:'enroute',since:Date.now(),check:Object.assign({},IDLE_CHECK,WALK?{}:{state:'matched',via:'scan'})}; }
-  // A reload never strands the check: a scan that was open closes (the camera is gone), a check that was in flight runs again.
-  function resumeVisit(v){ if(!v||!v.check) return v; var c=v.check; if(c.state==='scanning'||(c.state==='checking'&&!c.pending)) return Object.assign({},v,{check:Object.assign({},IDLE_CHECK,{triesLeft:c.triesLeft})}); return v; }
-  // What of a visit is saved on the phone: its terminal state, never what was typed or the QR's token. A check in flight
-  // keeps its request (so it runs again after a reload) and a check accepted offline keeps its proof until the server has
-  // confirmed it; both are gone the moment they settle.
-  function saveVisit(v){ if(!v||!v.check) return v; var c=v.check, k={state:c.state,via:c.via,triesLeft:c.triesLeft};
-    if(c.state==='checking'&&c.pending) k.pending={method:c.pending.method,code:c.pending.code,check:c.pending.check,k:c.pending.k,clientId:c.pending.clientId};
-    else if(c.state==='offline') k.proof=c.proof;
-    else if(['mismatch','needs-check','not-found','failed','scanning','no-camera','checking'].indexOf(c.state)>=0) k.state='idle';
-    return Object.assign({},v,{check:Object.assign({},IDLE_CHECK,k)}); }
+  function freshWalk(){ return {since:Date.now()}; }
 
   // Saved on this phone: the judge's session (drafts, the outbox, votes, the queue) survives a reload or a discarded tab.
   // One saved session per preview page (theme). Signing out or Restart clears it. Never throws. Table talk transcripts
   // are never saved: only the highlights a judge keeps become part of the evaluation (their words, not the team's quote).
   var KEY='gavil-proto:'+location.pathname;
-  function readSaved(){ try{ var x=JSON.parse(localStorage.getItem(KEY)||'null'); return x&&x.v===1?x:null; }catch(e){ return null; } }
+  function readSaved(){ try{ var x=JSON.parse(localStorage.getItem(KEY)||'null'); if(!x||x.v!==1) return null;
+    if(x.outbox) Object.keys(x.outbox).filter(function(k){return k.indexOf('arrive:')===0;}).forEach(function(k){delete x.outbox[k];});
+    if(x.visit) x.visit={id:x.visit.id,since:x.visit.since};
+    return x; }catch(e){ return null; } }
   function writeSaved(x){ try{ if(x) localStorage.setItem(KEY,JSON.stringify(x)); else localStorage.removeItem(KEY); }catch(e){} }
 
   // Floor plan for Room 4217: tables A01–A28, the judge's table highlighted, the door for orientation.
   function RoomMap(p){
     var cells=[]; for(var i=1;i<=28;i++){ var code='A'+(i<10?'0':'')+i; cells.push(h('div',{key:i,className:'map__t'+(code===p.table?' map__t--you':''),'aria-hidden':true},code)); }
     return h(G.Sheet,{title:'Room 4217 floor plan',titleId:'map-t',onClose:p.onClose,
-        lede:p.table?'Your table, '+p.table+', is highlighted. Tables count up from the door; facing a placard, higher numbers are to your left.':'Tables count up from the door; facing a placard, higher numbers are to your left.',
+        lede:p.table?'Your table, '+p.table+', is highlighted. Tables count up from the door; when you face the table signs, higher numbers are to your left.':'Tables count up from the door; when you face the table signs, higher numbers are to your left.',
         actions:function(close){ return h(G.Button,{variant:'secondary',size:'lg',block:true,onClick:function(){close(p.onClose);}},'Close map'); }},
       h('div',{className:'map',role:'img','aria-label':'Floor plan, 28 tables in 4 rows'+(p.table?', table '+p.table+' highlighted':'')},h('div',{className:'map__door'},h('span',null,'Door'),h('span',null,'Windows')),cells));
   }
@@ -208,7 +203,7 @@
       hl.length>0&&!p.hideHl&&h('section',{className:'gv-card','aria-label':'Highlights'},h('h3',{className:'gv-card__title'},h(G.Icon,{name:'mic'}),'From table talk'),h(G.HighlightList,p.hlProps)),
       h(G.DemoStatus,{value:p.draft.demo||null,onChange:function(v){p.onPatch({demo:v});}}),
       h(G.NotesField,{value:p.draft.note,onChange:function(v){p.onPatch({note:v});},onSave:p.onSave,syncKey:p.syncKey}),
-      h(G.NominationPicker,{prizes:PRIZES,value:p.draft.noms||[],onChange:function(n){p.onPatch({noms:n});},hint:p.pendingNoms?'These nominations are held until staff check this table.':undefined}));
+      h(G.NominationPicker,{prizes:PRIZES,value:p.draft.noms||[],onChange:function(n){p.onPatch({noms:n});}}));
   }
   // Tap a skipped project in My notes to put it back in the queue (skips are reversible until Round 1 ends).
   function Unskip(p){
@@ -224,12 +219,11 @@
 
   function App(){
     var S0=useState(readSaved)[0]||{}, resumed=!!S0.screen;
-    var fullNotes=useState(null);
-    var screen=useState(S0.screen||'signin'), code=useState(''), codeErr=useState(''), tries=useState(0), sending=useState(false), linkBad=useState(false), askOut=useState(false), email=useState(S0.email||''), emailErr=useState(''), sent=useState(false), map=useState(false), netErr=useState(''), failArm=useState(false), failRef=useRef(false);
+    var fullNotes=useState(null), desk=useState(false), fromDesk=useState(DESK_SAMPLE);
+    var screen=useState(S0.screen||(DESK_SAMPLE?'redeem':'signin')), code=useState(''), codeErr=useState(''), tries=useState(0), sending=useState(false), linkBad=useState(false), askOut=useState(false), email=useState(S0.email||''), emailErr=useState(''), sent=useState(false), map=useState(false), netErr=useState(''), failArm=useState(false), failRef=useRef(false);
     var queue=useState(S0.queue||QUEUE.map(function(q){return q.id;})), evals=useState(S0.evals||{}), order=useState(S0.order||[]), votes=useState(S0.votes||[]);
     var pending=useState(S0.pending||null), sheet=useState(false), offline=useState(!!S0.offline), toast=useState(null), back=useState(S0.back||null), ranking=useState(S0.ranking||null), r2done=useState(!!S0.r2done), cd=useState(3), loading=useState(false), editing=useState(null), unskip=useState(null), r1done=useState(!!S0.r1done);
-    // The visit to the current table: en route, then at the table with its check (saved without what was typed or scanned).
-    var visit=useState(function(){ return resumeVisit(S0.visit)||null; }), lostTick=useState(0), scanWrong=useState(false), cameraOff=useState(false), scanSeen=useState(null), freeAt=useState(S0.freeAt||null), leftId=useState(S0.leftId||null), leftAt=useState(S0.leftAt||{});
+    var visit=useState(S0.visit||null), lostTick=useState(0), freeAt=useState(S0.freeAt||null), leftId=useState(S0.leftId||null), leftAt=useState(S0.leftAt||{});
     // Notes this phone kept that are older than the saved ones ({note, noms} per project, set aside and saved with the session), a new version
     // of the app waiting to be reloaded (never saved: the reload is the new version), and the theme this page shows right now.
     var older=useState(S0.older||{}), stale=useState(false), theme=useState(themeNow);
@@ -238,26 +232,25 @@
     // reload); what the judge keeps goes into the evaluation (evals[id].hl). `talkLive` holds the numbers that change
     // 15 times a second (level, elapsed). A recording that waited offline lives in memory only (`held`).
     var talk=useState(function(){ var o={}, tt=S0.talkTries||{}, ev=S0.evals||{}; Object.keys(tt).forEach(function(id){ var n=tt[id][0]||0, kept=((ev[id]||{}).hl||[]).length; o[id]={state:kept?'ready':n>=2?'used-up':n===1?'retry':'idle',attemptsUsed:n,memoUsed:tt[id][1]||0,marks:[]}; }); return o; });
-    var r2shut=useState(false), talkLive=useState({level:0,elapsed:0}), demoState=useState(''), useMic=useState(false), polic=useState(M.policy), aiOff=useState(false), slowMic=useState(false), eng=useRef(null), wantRec=useRef(null), cidN=useRef(0), polRef=useRef(null), talkRef=useRef({}), stopRef=useRef(null);
+    var r2shut=useState(false), talkLive=useState({level:0,elapsed:0}), demoState=useState(''), useMic=useState(false), polic=useState(M.policy), aiOff=useState(false), slowMic=useState(false), eng=useRef(null), wantRec=useRef(null), polRef=useRef(null), talkRef=useRef({}), stopRef=useRef(null);
     var left=useState(function(){ var l=S0.left!=null?S0.left:START; return resumed&&isJudging(S0.screen,S0.back)?Math.max(0,l-Math.round((Date.now()-S0.savedAt)/SECOND)):l; });
     // The outbox: work done offline that the server has not had yet, keyed by what it changes: {at, p: payload}.
     var outbox=useState(S0.outbox||{}), syncN=useState(0), syncing=useState(false);
-    var S=screen[0], live=useRef({}), toastN=useRef(0), linkT=useRef(), submitted=useRef(null), buzzT=useRef(), endsAt=useRef(0), offRef=useRef(!!S0.offline), pendRef=useRef(S0.pending||null), outRef=useRef(S0.outbox||{}), linkRef=useRef(LINK), prevS=useRef(S0.screen||'signin');
+    var S=screen[0], live=useRef({}), toastN=useRef(0), linkT=useRef(), submitted=useRef(null), buzzT=useRef(), endsAt=useRef(0), offRef=useRef(!!S0.offline), pendRef=useRef(S0.pending||null), outRef=useRef(S0.outbox||{}), prevS=useRef(S0.screen||'signin');
     function go(s,more){ G.swap(function(){ back[1](null); screen[1](s); more&&more(); }); }
     function say(t,tone){ toastN.current+=1; toast[1]({t:t,n:toastN.current,tone:tone}); }
     var judging=isJudging(S,back[0]);
     var unsent=Object.keys(outbox[0]).length;
-    function vid(id){ return 'v-'+id; }
     function enqueue(key,payload,replace){ if(!offRef.current) return; outbox[1](function(o){ if(o[key]&&!replace) return o; var n=Object.assign({},o); n[key]={at:o[key]&&!replace?o[key].at:Date.now(),p:payload===undefined?null:payload}; return n; }); }
     function dequeue(key){ outbox[1](function(o){ if(!o[key]) return o; var n=Object.assign({},o); delete n[key]; return n; }); }
     function syncNote(id){ return function(){ if(offRef.current){ enqueue('eval:'+id); return 'local'; } }; }
     function starBuzz(){ clearTimeout(buzzT.current); buzzT.current=setTimeout(function(){G.haptic('success');},G.tokenMs('dur-stamp',420)*0.6); }
     function setLeft(n){ endsAt.current=Date.now()+n*SECOND; left[1](n); }
-    // The next table opens on the walk (en route); with ?demo=1&walk=0 it opens already checked.
+    // The next table opens on the walk (en route); with ?demo=1&walk=0 it opens the evaluation directly.
     function nextTable(){ return WALK?'enroute':'evaluate'; }
 
     // Countdown is driven by the same number it shows. At zero: buzz, then the first table.
-    useEffect(function(){ if(S!=='countdown') return; if(cd[0]<=0){ G.haptic('go'); go(nextTable(),function(){ visit[1](fresh()); if(!WALK) loading[1](true); }); return; } var t=setTimeout(function(){cd[1](cd[0]-1);},SECOND); return function(){clearTimeout(t);}; },[S,cd[0]]);
+    useEffect(function(){ if(S!=='countdown') return; if(cd[0]<=0){ G.haptic('go'); go(nextTable(),function(){ visit[1](freshWalk()); if(!WALK) loading[1](true); }); return; } var t=setTimeout(function(){cd[1](cd[0]-1);},SECOND); return function(){clearTimeout(t);}; },[S,cd[0]]);
     useEffect(function(){ if(!loading[0]) return; var t=setTimeout(function(){ G.swap(function(){loading[1](false);}); },G.tokenMs('demo-latency',700)); return function(){clearTimeout(t);}; },[loading[0]]);
     useEffect(function(){ if(!judging) return; endsAt.current=Date.now()+left[0]*SECOND; var t;
       (function tick(){ var ms=endsAt.current-Date.now(); left[1](Math.max(0,Math.ceil(ms/SECOND))); t=setTimeout(tick,ms>0?(ms%SECOND||SECOND):SECOND); })();
@@ -270,13 +263,8 @@
 
     var cur=BY[queue[0][0]], over=left[0]===0;
     // A new table starts a new visit (en route), whatever screen it was reached from.
-    useEffect(function(){ if(cur&&(!visit[0]||visit[0].id!==cur.id)) visit[1](Object.assign(fresh(),{id:cur.id})); },[cur&&cur.id]);
-    var V=(cur&&visit[0]&&visit[0].id===cur.id)?visit[0]:Object.assign(fresh(),{id:cur&&cur.id});
-    function setVisit(ch){ visit[1](function(v){ var base=(v&&cur&&v.id===cur.id)?v:Object.assign(fresh(),{id:cur&&cur.id}); return Object.assign({},base,typeof ch==='function'?ch(base):ch); }); }
-    function setCheck(ch){ setVisit(function(v){ return {check:Object.assign({},v.check,ch)}; }); }
-    // For an answer that arrives later: the visit it belongs to, whichever table the screen shows by then.
-    function setCheckFor(id,ch){ visit[1](function(v){ if(!v||v.id!==id) return v; return Object.assign({},v,{check:Object.assign({},v.check,ch)}); }); }
-    var checked=V.check.state==='matched'||V.check.state==='offline'||V.check.state==='name';
+    useEffect(function(){ if(cur&&(!visit[0]||visit[0].id!==cur.id)) visit[1](Object.assign(freshWalk(),{id:cur.id})); },[cur&&cur.id]);
+    var V=(cur&&visit[0]&&visit[0].id===cur.id)?visit[0]:Object.assign(freshWalk(),{id:cur&&cur.id});
     // "Can't find it?" after dur-cant-find on the walk (the demo can jump there).
     var lost=S==='enroute'&&Date.now()-V.since>=G.tokenMs('dur-cant-find',180000);
     useEffect(function(){ if(S!=='enroute'||lost) return; var t=setTimeout(function(){lostTick[1](function(n){return n+1;});},Math.max(0,V.since+G.tokenMs('dur-cant-find',180000)-Date.now())+50); return function(){clearTimeout(t);}; },[S,V.since,lost]);
@@ -285,16 +273,13 @@
     useEffect(function(){ if(S==='complete'||S==='round2'||((S==='evaluate'||S==='enroute')&&!cur)) r1done[1](true); },[S,!!cur]);
     // Once the first project is up, the phone fetches the small art the later screens need (the stars, the wagon of the waiting screen, the Round 1 props) while it still has a connection.
     useEffect(function(){ if(S==='evaluate') G.prefetchArt(); },[S==='evaluate']);
-    useLayoutEffect(function(){ live.current={S:S,over:over,more:queue[0].length>0,curId:cur&&cur.id,checkState:V.check.state}; outRef.current=outbox[0]; });
+    useLayoutEffect(function(){ live.current={S:S,over:over,more:queue[0].length>0}; outRef.current=outbox[0]; });
     useEffect(function(){ var tries={}; Object.keys(talk[0]).forEach(function(id){ var t=talk[0][id]; if(t.attemptsUsed||t.memoUsed) tries[id]=[t.attemptsUsed||0,t.memoUsed||0]; });
       var heldIds=Object.keys(talk[0]).filter(function(id){ return talk[0][id].held; });
-      writeSaved(S==='signin'||S==='redeem'?null:{v:1,savedAt:Date.now(),screen:S==='countdown'?'checkin':S,back:back[0],queue:queue[0],evals:slimEvals(evals[0]),order:order[0],votes:votes[0],pending:pending[0],left:left[0],offline:offline[0],outbox:outbox[0],ranking:ranking[0],r2done:r2done[0],r1done:r1done[0],email:email[0],visit:saveVisit(visit[0]),freeAt:freeAt[0],leftId:leftId[0],leftAt:leftAt[0],older:older[0],talkTries:tries,talkHeld:heldIds}); });
+      writeSaved(S==='signin'||S==='redeem'?null:{v:1,savedAt:Date.now(),screen:S==='countdown'?'checkin':S,back:back[0],queue:queue[0],evals:slimEvals(evals[0]),order:order[0],votes:votes[0],pending:pending[0],left:left[0],offline:offline[0],outbox:outbox[0],ranking:ranking[0],r2done:r2done[0],r1done:r1done[0],email:email[0],visit:visit[0],freeAt:freeAt[0],leftId:leftId[0],leftAt:leftAt[0],older:older[0],talkTries:tries,talkHeld:heldIds}); });
     var draft=(cur&&evals[0][cur.id])||{note:'',noms:[]};
     function patch(id,p){ evals[1](function(all){ var n=Object.assign({},all); n[id]=Object.assign({note:'',noms:[]},all[id],p); return n; }); }
-    // A nomination is held (pending) until staff check the table when the judge's arrival there was by name, or is still
-    // waiting to be confirmed (offline) or didn't match.
-    function nomsHeld(id){ var a=(evals[0][id]||{}).arrival; return !!a&&(a.by==='name'||a.state==='pending'||a.state==='unverified'); }
-    function judged(){ return order[0].map(function(id){ var e=evals[0][id]||{}, t=talk[0][id]||{}; return Object.assign({},BY[id],{notes:e.note,nominations:e.noms||[],held:nomsHeld(id),skipped:e.skipped,skipNote:e.skipNote,recall:G.recallOf({highlights:e.hl,demoStatus:e.demo,notes:e.note}),toReview:(t.items||[]).filter(function(x){return x.state==='suggested';}).length}); }); }
+    function judged(){ return order[0].map(function(id){ var e=evals[0][id]||{}, t=talk[0][id]||{}; return Object.assign({},BY[id],{notes:e.note,nominations:e.noms||[],skipped:e.skipped,skipNote:e.skipNote,recall:G.recallOf({highlights:e.hl,demoStatus:e.demo,notes:e.note}),toReview:(t.items||[]).filter(function(x){return x.state==='suggested';}).length}); }); }
     var toastText=toast[0]?toast[0].t:'', toastId=toast[0]?toast[0].n:undefined;
     function shell(extra){ return Object.assign({right:notesBtn,offline:offline[0],queued:unsent,unsent:!offline[0]&&!syncing[0]&&unsent>0?{n:unsent,onRetry:function(){ flush('retry'); }}:null,toast:toastText,toastId:toastId,toastTone:toast[0]?toast[0].tone:undefined,recording:recording},extra); }
 
@@ -430,7 +415,6 @@
       if(v==='mic'){ useMic[1](!useMic[0]); say(useMic[0]?'Back to the sample conversation.':'Table talk will use this device’s microphone.'); return; }
       if(v==='ai'){ aiOff[1](!aiOff[0]); say(aiOff[0]?'AI summaries are on: the consent script names Anthropic.':'AI summaries are off: the consent script names Cloudflare only.'); return; }
       if(v==='slow'){ slowMic[1](!slowMic[0]); say(slowMic[0]?'The microphone starts at once again.':'The next microphone takes a few seconds to start.'); return; }
-      if(v==='camera'){ cameraOff[1](true); say('The next scan finds the camera blocked.'); return; }
       if(v==='sync-fail'){ M.failNext(1); say('The next item to send fails once.'); return; }
       // A deploy while this page was open: its code is the version before, so the alert above the screen says to reload (Reload reloads this page).
       if(v==='stale'){ stale[1](true); G.haptic('warn'); return; }
@@ -441,8 +425,7 @@
         patch(cur.id,{note:'Saved from another device: the demo ran live and rerouted in about 2 s.',noms:['Best UI/UX']}); say(OLDER.toast,'warn'); G.haptic('warn'); return; }
       if(v==='busy'){ if(cur&&judging) go('waiting',function(){ freeAt[1](Date.now()+G.tokenMs('demo-wait',6000)); }); return; }
       if(v==='free'){ freeAt[1](Date.now()); return; }
-      if(v==='lost'){ setVisit({since:Date.now()-G.tokenMs('dur-cant-find',180000)}); return; }
-      if(v==='scan-a14'){ scanWrong[1](true); say('The next scan reads table A14’s placard.'); return; }
+      if(v==='lost'){ visit[1]({id:cur&&cur.id,since:Date.now()-G.tokenMs('dur-cant-find',180000)}); return; }
       // What an admin does elsewhere: the event switch (Settings) and a team's opt-out. Both are the one policy row; with the
       // event off, Table talk and memos are gone from every table, and a recording that runs is let go at once.
       if(v==='event'){ var on=!polic[0].eventEnabled; adminSets({eventEnabled:on}); say(on?'Table talk is back on for the event.':'Table talk is off for the event.'); return; }
@@ -455,78 +438,8 @@
       setTalk(cur.id,Object.assign({lockedReason:null,lockedSub:null,failedAt:null},map0[v]||{state:v,attemptsUsed:v==='too-noisy'||v==='failed'?1:T(cur.id).attemptsUsed}));
     }
 
-    // ---- The right-table check. The phone sends what the judge typed or scanned and shows what the server says; it holds
-    // no check and compares none. Offline it can still tell that a code is not its own table, but not which team is there,
-    // and it keeps the check (or the scan's token) as a proof that waits to be confirmed on reconnect: never "matched"
-    // until the server says so.
-    function later(v){ return new Promise(function(res){ setTimeout(function(){ res(v); },G.tokenMs('demo-latency',700)/2); }); }
-    // What the server says of another table, in words the card can print (the room plan of Room 4217 is the phone's own).
-    function adapt(r,table){
-      if(r.status!=='mismatch') return r;
-      var same=r.room==='4217';
-      return {status:'mismatch',code:r.code,name:same?r.name:(r.name?r.name+' in Room '+r.room:null),direction:same?directions(r.code,table):'in Room 4217'+(r.room==='1404'?', up on the 4th floor':'')};
-    }
-    function offlineAnswer(req,table){
-      var c=req.code;
-      if(c!==table) return {status:'mismatch',code:c,name:null,offline:true,direction:/^A(0[1-9]|1\d|2[0-8])$/.test(c)?directions(c,table):'in Room 4217'};
-      if(req.method==='scan') return req.k?{status:'offline',via:'qr',proof:{method:'scan',code:c,k:req.k,cid:req.clientId,at:Date.now()}}:{status:'needs-check'};
-      if(!req.check||req.check.length<2) return {status:'needs-check'};
-      return {status:'offline',via:'code',proof:{method:'typed',code:c,check:req.check,cid:req.clientId,at:Date.now()}};
-    }
-    function ask(req,table,id){
-      if(!req.code) return later({status:'not-found',code:req.raw});
-      var hint=req.method==='typed'&&req.check?G.checkHint(req.check):null; // a misreading never reaches the server and costs no try
-      if(hint) return later({status:'needs-check',message:hint});
-      if(offRef.current) return later(offlineAnswer(req,table));
-      M.lease(vid(id),table);
-      return M.arrive(req).then(function(r){ return adapt(r,table); });
-    }
-    function runCheck(input){
-      var id=cur.id, table=cur.table, cid=input.clientId||('c'+Date.now().toString(36)+(++cidN.current));
-      var req={visitId:vid(id),judgeId:'j1',code:input.code,method:input.method==='qr'?'scan':'typed',check:input.check,k:input.k,clientId:cid,raw:input.raw};
-      setCheck({state:'checking',raw:input.method==='qr'?V.check.raw:(input.raw||V.check.raw),pending:req});
-      ask(req,table,id).then(function(r){
-        var term={matched:1,name:1,offline:1,locked:1}[r.status], ch={state:r.status,result:r,via:r.via==='scan'?'scan':r.via==='typed'?'code':(r.via||input.method),proof:r.proof||null,pending:null};
-        if(term) ch.raw=''; else if(req.method==='typed') ch.raw=input.raw||V.check.raw;
-        if(r.triesLeft!=null) ch.triesLeft=r.triesLeft;
-        setCheckFor(id,ch);
-        if(r.status==='offline') enqueue('arrive:'+id,r.proof,true);
-      },function(){ setCheckFor(id,{state:'failed',pending:null}); });
-    }
-    // A check that was in flight when the page reloaded runs again (its request was saved with it, and is gone once it settles).
-    useEffect(function(){ if(V.check.state==='checking'&&V.check.pending) runCheck(V.check.pending); },[]);
-    // The placard in front of the camera is a demo one: its QR encodes the table and a made-up 43-character sample token (M.demoToken; the
-    // judge side can neither list nor issue placards, and a real phone reads the signed token). The viewfinder draws that QR.
-    var scanN=useRef(0);
-    function startScan(){
-      var wrong=scanWrong[0]; scanWrong[1](false);
-      if(cameraOff[0]){ cameraOff[1](false); setCheck({state:'no-camera'}); return; }
-      var want=wrong?'A14':cur.table, tag=++scanN.current, pl={code:want,k:M.demoToken(want),url:G.placardUrl(want,M.demoToken(want))};
-      setCheck({state:'scanning'}); scanSeen[1](pl);
-      setTimeout(function(){ if(scanN.current!==tag) return; scanSeen[1](null); runCheck({method:'qr',code:pl.code,k:pl.k,raw:pl.code}); },G.tokenMs('demo-latency',700)*2);
-    }
-    function cancelScan(){ scanN.current++; scanSeen[1](null); setCheck({state:'idle'}); }
-    // A link from the phone's own camera (?at=&k=) is read once, when the table's check opens.
-    useEffect(function(){ var l=linkRef.current; if(!l||S!=='evaluate'||!cur||!WALK||V.check.state!=='idle') return; linkRef.current=null; runCheck({method:'qr',code:l.code,k:l.k,raw:l.code}); });
-
-    // ---- Sending the work that waited. Each item goes to the server with its own key (a retry never doubles it); only
-    // what the server took leaves the queue, and what it didn't stays on the phone with a Retry.
-    function replayArrive(id,pf){
-      pf=pf||{}; M.lease(vid(id),BY[id].table);
-      return M.arrive({visitId:vid(id),judgeId:'j1',code:pf.code,method:pf.method,check:pf.check,k:pf.k,clientId:pf.cid,createdAt:pf.at,replay:true}).then(function(r){
-        var ok=r.status==='matched'||r.status==='name', onNow=live.current.curId===id&&live.current.checkState==='offline';
-        if(onNow){
-          if(ok){ setCheckFor(id,{state:'matched',via:r.via==='scan'?'scan':'code',proof:null,pending:null,raw:'',result:null}); return r; }
-          var lockedNow=r.status==='locked', why=r.error==='OfflineTooOld'||r.error==='BadToken'?r.message:'The check you typed offline doesn’t match '+BY[id].table+'’s placard. Your notes are saved; type the 2 characters after the dot again.';
-          setCheckFor(id,{state:lockedNow?'locked':'needs-check',proof:null,pending:null,raw:'',triesLeft:r.triesLeft,result:{status:'needs-check',message:why}}); G.haptic('error');
-        } else {
-          patch(id,{arrival:{by:pf.method==='scan'?'scan':pf.method==='name'?'name':'typed',state:ok?'verified':'unverified'}});
-          if(!ok) say('Table '+BY[id].table+'’s check didn’t match the placard. Staff may ask about that visit.','warn');
-        }
-        return r;
-      });
-    }
-    function send(key,item){ var kind=key.split(':')[0], id=key.slice(kind.length+1); return kind==='arrive'?replayArrive(id,item.p):M.sync({key:key,idem:key+'@'+item.at,kind:kind}); }
+    // The preview outbox uses the mock sync for saves and staff messages.
+    function send(key,item){ return M.sync({key:key,idem:key+'@'+item.at,kind:key.split(':')[0]}); }
     function flush(why){
       var items=Object.keys(outRef.current); if(!items.length) return Promise.resolve();
       syncing[1](true);
@@ -544,7 +457,7 @@
       flush('reconnect'); } }
 
     function submit(){
-      if(!cur||submitted.current===cur.id||(WALK&&!checked)) return; // a second tap before the screen changes is the same submit
+      if(!cur||submitted.current===cur.id) return; // a second tap before the screen changes is the same submit
       submitted.current=cur.id;
       // Submit never waits on Table talk: a running recording stops and its highlights wait in My notes. A recording that
       // waits offline now counts its 15 minutes from the moment the judge leaves this table.
@@ -554,10 +467,6 @@
       var real=done.filter(function(x){return !(evals[0][x]||{}).skipped;});
       var next=real.length>=2?'compare':(over||!rest.length)?'complete':nextTable();
       G.haptic('tap'); enqueue('eval:'+id);
-      // How the judge arrived travels with the evaluation: a scan or the typed check, by name (nominations are held until
-      // staff check the table), or a proof still waiting for the server (offline).
-      var c=V.check, arr=c.state==='offline'?{by:c.proof&&c.proof.method==='scan'?'scan':'typed',state:'pending'}:c.state==='name'?{by:'name',state:'verified'}:c.state==='matched'?{by:c.via==='scan'||c.via==='qr'?'scan':'typed',state:'verified'}:null;
-      if(arr) patch(id,{arrival:arr});
       leftAt[1](function(m){ var n=Object.assign({},m); n[id]=Date.now(); return n; });
       go(next,function(){ order[1](done); queue[1](rest); leftId[1](id); if(next===nextTable()) say(offRef.current?'Saved on this phone. Your next table is on the signpost.':'Saved. Your next table is on the signpost.'); });
     }
@@ -584,7 +493,7 @@
     // Waiting for a table: when one frees up, buzz and go (the visual cue is the toast and the screen change). The moment
     // is saved with the session; a wait resumed without one starts a fresh wait instead of hanging.
     useEffect(function(){ if(S==='waiting'&&!freeAt[0]) freeAt[1](Date.now()+G.tokenMs('demo-wait',6000)); },[S,freeAt[0]]);
-    useEffect(function(){ if(S!=='waiting'||!freeAt[0]) return; var t=setTimeout(function(){ G.haptic('go'); go(nextTable(),function(){ freeAt[1](null); visit[1](Object.assign(fresh(),{id:cur&&cur.id})); say('Table '+(cur?cur.table:'')+' is free. Head over.'); }); },Math.max(0,freeAt[0]-Date.now())); return function(){clearTimeout(t);}; },[S,freeAt[0]]);
+    useEffect(function(){ if(S!=='waiting'||!freeAt[0]) return; var t=setTimeout(function(){ G.haptic('go'); go(nextTable(),function(){ freeAt[1](null); visit[1](Object.assign(freshWalk(),{id:cur&&cur.id})); say('Table '+(cur?cur.table:'')+' is free. Head over.'); }); },Math.max(0,freeAt[0]-Date.now())); return function(){clearTimeout(t);}; },[S,freeAt[0]]);
     function putBack(id){
       var q=queue[0], at=q.length?1:0;
       patch(id,{skipped:null,skipNote:null}); order[1](order[0].filter(function(x){return x!==id;})); queue[1](q.slice(0,at).concat([id],q.slice(at)));
@@ -603,12 +512,12 @@
     // Time up while recording: stop and keep the highlights.
     useEffect(function(){ if(over&&eng.current&&eng.current.mode!=='memo') stopTalk(); },[over]);
 
-    function reset(){ stopEngine(); M.reset(); clearTimeout(linkT.current); clearTimeout(buzzT.current); writeSaved(null); pendRef.current=null; offRef.current=false; screen[1]('signin');sent[1](false);sending[1](false);netErr[1]('');failArm[1](false);failRef.current=false;email[1]('');code[1]('');codeErr[1]('');tries[1](0);linkBad[1](false);map[1](false);back[1](null);queue[1](QUEUE.map(function(q){return q.id;}));evals[1]({});order[1]([]);votes[1]([]);pending[1](null);sheet[1](false);left[1](START);offline[1](false);outbox[1]({});syncing[1](false);ranking[1](null);r2done[1](false);toast[1](null);askOut[1](false);loading[1](false);editing[1](null);unskip[1](null);r1done[1](false);cd[1](3);visit[1](null);talk[1]({});scanWrong[1](false);cameraOff[1](false);scanSeen[1](null);freeAt[1](null);leftId[1](null);leftAt[1]({});older[1]({});stale[1](false);aiOff[1](false);slowMic[1](false);useMic[1](false); }
+    function reset(){ stopEngine(); M.reset(); clearTimeout(linkT.current); clearTimeout(buzzT.current); writeSaved(null); pendRef.current=null; offRef.current=false; screen[1]('signin');sent[1](false);sending[1](false);netErr[1]('');failArm[1](false);failRef.current=false;email[1]('');code[1]('');codeErr[1]('');tries[1](0);linkBad[1](false);map[1](false);back[1](null);queue[1](QUEUE.map(function(q){return q.id;}));evals[1]({});order[1]([]);votes[1]([]);pending[1](null);sheet[1](false);left[1](START);offline[1](false);outbox[1]({});syncing[1](false);ranking[1](null);r2done[1](false);toast[1](null);askOut[1](false);loading[1](false);editing[1](null);unskip[1](null);r1done[1](false);cd[1](3);visit[1](null);talk[1]({});desk[1](false);fromDesk[1](false);freeAt[1](null);leftId[1](null);leftAt[1]({});older[1]({});stale[1](false);aiOff[1](false);slowMic[1](false);useMic[1](false); }
     var notesBtn=S==='notes'?h(G.Button,{variant:'secondary',shape:'back',onClick:function(){go(back[0]||nextTable());}},'Back'):h(G.Button,{variant:'ghost',icon:'notes',onClick:function(){var b=S; G.swap(function(){screen[1]('notes'); back[1](b);});}},'My notes');
     var timer=h(G.TimerBar,{secondsLeft:left[0],totalSeconds:TOTAL});
     // A memo about a table the judge has left (MEMO_AFTER), on the walk, while waiting, after the last table, or from that
     // project's page in My notes: only the judge's voice. It is offered for 15 minutes (talk-window) after leaving;
-    // a skip or the next arrival ends the offer on the walk; its highlights wait in My notes.
+    // a skip or opening the next evaluation ends the offer on the walk; its highlights wait in My notes.
     function memoCard(id){
       var pt=id&&T(id), pe=id&&(evals[0][id]||{});
       if(!id||!BY[id]||!pt||!elig(id,'memo').allowed) return null; // event off, or this browser can't record: no memo
@@ -645,8 +554,8 @@
     var offNote=offline[0]&&h(G.OfflineBanner,null,'We can’t email a link or check a code until you reconnect. Stuck? Ask at the check-in desk.');
     if(S==='signin') body=h(G.JudgeShell,{screenKey:'signin'},
       h('div',{className:'gv-seal',style:{marginTop:'auto'}},h(G.Brand,{name:'longhorn'})),
-      h('h1',{className:'gv-h1 signin__howdy',style:{marginTop:0}},'Howdy, judge.'),
-      h('p',{className:'gv-lede',style:{textAlign:'center'}},'No password. Use the sign-in link we emailed you, or scan the QR code at the check-in desk.'),
+      h('h1',{className:'gv-h1 signin__howdy',style:{marginTop:0}},document.documentElement.getAttribute('data-theme')==='plain'?'Judge sign-in':'Howdy, judge.'),
+      h('p',{className:'gv-lede',style:{textAlign:'center'}},'This preview uses a sample judge account. Try an email link, a code, or the desk QR.'),
       h(G.Card,null,h('div',{className:'signin'},
         offNote,
         sent[0]?h('div',{role:'status',id:'si-sent',tabIndex:-1,className:'gv-stack',style:{gap:'var(--space-2)'}},
@@ -667,8 +576,11 @@
             h(G.Button,{type:'submit',block:true,size:'lg',iconRight:'arrow',loading:sending[0],disabled:offline[0]},sending[0]?'Sending…':netErr[0]==='send'?'Try again':'Email me a sign-in link'),
             netErr[0]==='send'&&h('div',{className:'field__err',id:'si-neterr',role:'alert'},'We couldn’t send the link. Check your connection and try again.')),
         h('div',{className:'or'},'or'),
-        h(G.Button,{variant:'wood',block:true,icon:'code',disabled:offline[0],onClick:function(){go('checkin');}},'Scan check-in QR'))),
-      h('p',{className:'gv-lede',style:{textAlign:'center'}},'Staff and admins sign in with Google on the admin console.'));
+        h(G.Button,{variant:'wood',block:true,icon:'code',disabled:offline[0],onClick:function(){desk[1](true);}},'Preview desk QR'))),
+      h('p',{className:'gv-lede',style:{textAlign:'center'}},'Staff and admins sign in with Google on the admin console.'),
+      desk[0]&&h(G.Sheet,{title:'Sample desk QR',lede:'Scan with another device to open this preview, or continue on this device. This QR opens a sample account only.',onClose:function(){desk[1](false);},
+        actions:function(close){return h(G.Button,{block:true,size:'lg',onClick:function(){close(function(){fromDesk[1](true);linkBad[1](false);go('redeem');});}},'Open sample sign-in');}},
+        h('div',{className:'center'},h(G.QR,{className:'desk-qr',value:deskUrl.href,label:'Sample desk sign-in QR',fallback:h('p',{className:'p-soft'},'The QR could not load. Open the sample sign-in below.')}))));
 
     else if(S==='redeem') body=h(G.JudgeShell,{screenKey:'redeem'+linkBad[0],footer:h(G.ActionBar,null,linkBad[0]
           ?h(G.Button,{block:true,size:'lg',settle:true,settleKey:'expired',onClick:function(){sent[1](false);go('signin');}},'Send me a new link')
@@ -676,9 +588,9 @@
       h('h1',{className:'gv-h1 signin__howdy'},linkBad[0]?'Link expired.':'One more tap.'),
       h(G.Card,null,linkBad[0]?h('div',{className:'gv-stack',role:'alert'},
           h('p',{className:'p'},'This sign-in link has expired or was already used. Links work once, for 15 minutes.'),
-          h('p',{className:'p-soft'},'At the venue? Staff at the check-in desk can sign you in with a QR code.'))
+          h('p',{className:'p-soft'},'You can also open the sample desk QR from sign-in.'))
         :h('div',{className:'gv-stack'},
-          h('p',{className:'p'},'Sign in to judge as ',h('b',null,email[0].trim()||'sarah@stripe.com'),'?'),
+          h('p',{className:'p'},fromDesk[0]?'Open the sample judge account for ':'Sign in to judge as ',h('b',null,fromDesk[0]?'sarah@stripe.com':email[0].trim()||'sarah@stripe.com'),'?'),
           h('p',{className:'p-soft'},'Not you? Close this page; nothing changes until you continue.'))));
 
     else if(S==='checkin') body=h(G.JudgeShell,shell({right:null,screenKey:'checkin',footer:h(G.ActionBar,null,h(G.Button,{variant:'ghost',onClick:function(){ if(offRef.current){ enqueue('ping:desk'); say('You’re offline: staff get the ping when you reconnect. Or find someone in an orange shirt.','warn'); } else say('Staff pinged. Someone will find you at the desk.'); }},'Something’s wrong'),h(G.Button,{size:'lg',iconRight:'arrow',settle:true,settleKey:'checkin',onClick:function(){go('countdown',function(){cd[1](3);});}},'Looks right'))}),
@@ -690,7 +602,7 @@
         h('div',{className:'kv'},h('span',{className:'kv__i'},h(G.Icon,{name:'pin',size:'wide'})),h('div',{style:{flex:1}},h('div',{className:'kv__k'},'Round 1 room'),h('div',{className:'kv__v'},'Room 4217 · A01–A28'))),
         h('div',{className:'kv'},h('span',{className:'kv__i'},h(G.Icon,{name:'trophy',size:'wide'})),h('div',{style:{flex:1}},h('div',{className:'kv__k'},'Round 2 deliberation'),h('div',{className:'kv__v'},'Best UI/UX · Room 2405'))))),
       h(G.Card,{title:'How tonight works',icon:'clock'},h('ol',{className:'steps'},
-        h('li',null,h('b',null,'1'),'Walk to the table the app shows you. Scan the QR on its placard, or type its code and the 2 characters after the dot.'),
+        h('li',null,h('b',null,'1'),'Follow the room and table directions. Open the project to take notes and nominate.'),
         h('li',null,h('b',null,'2'),'Spend about 5 minutes there. If the team agrees, your phone can take notes for you.'),
         h('li',null,h('b',null,'3'),'From your second project on, pick which of your last two was stronger. No ties.'),
         h('li',null,h('b',null,'4'),'Nominate standouts for prizes as you go. Most projects get none.'))));
@@ -702,35 +614,29 @@
       h(G.Wayfinding,{size:'hero',room:'4217',label:'Head to your room',hint:'Siebel Center, 4th floor. Tables A01–A28.',onMap:function(){map[1](true);}}),
       h('p',{className:'gv-lede center',style:{marginTop:'var(--space-2)'}},'Your first table appears here automatically. No need to refresh.'));
 
-    // En route: the walk to the table. Nothing can be judged yet; "I'm at the table" opens the check.
+    // En route provides directions and the optional memo from the previous project.
     else if(S==='enroute'&&cur){
       var n0=order[0].length+1, of0=order[0].length+queue[0].length, mb=memoBlock(leftId[0]);
       body=h(G.JudgeShell,shell({timer:timer,screenKey:'enroute'+cur.id,
-          footer:h(G.ActionBar,null,over?null:h(G.Button,{variant:'ghost',icon:'skip',settle:true,settleKey:'e'+cur.id,onClick:function(){sheet[1](true);}},'Skip'),h(G.Button,{size:'lg',iconRight:'arrow',block:over,settle:true,settleKey:'e'+cur.id,onClick:function(){ if(eng.current&&eng.current.mode==='memo') stopTalk(); go('evaluate',function(){ setVisit({phase:'table'}); leftId[1](null); }); }},'I’m at the table'))}),
+          footer:h(G.ActionBar,null,over?null:h(G.Button,{variant:'ghost',icon:'skip',settle:true,settleKey:'e'+cur.id,onClick:function(){sheet[1](true);}},'Skip'),h(G.Button,{size:'lg',iconRight:'arrow',block:over,settle:true,settleKey:'e'+cur.id,onClick:function(){ if(eng.current&&eng.current.mode==='memo') stopTalk(); go('evaluate',function(){ leftId[1](null); }); }},'Open evaluation'))}),
         // What has to be seen first: the progress, the memo cue and the signpost. A memo card starts after it, never half under the bar.
         h('div',{className:'gj-fold'},
           h(G.TableProgress,{tone:'plaque',done:n0-1,total:of0,current:true,label:h(React.Fragment,null,'Next table · ',pos(n0,of0))}),
           memoStatus(leftId[0],mb),
           mb&&memoCue(leftId[0]),
           h('h1',{className:'gv-sr'},'Head to Table '+cur.table+' in Room 4217: '+cur.name+'.'),
-          h(G.EnRoute,{table:cur.table,room:'4217',label:'Room 4217 · Siebel Center, 4th floor',hint:'Facing a placard, higher numbers are to your left.',project:{name:cur.name,team:cur.team},lost:lost,onMap:function(){map[1](true);},onAskStaff:function(){ skip('cant-find',''); }})),
+          h(G.EnRoute,{table:cur.table,room:'4217',label:'Room 4217 · Siebel Center, 4th floor',hint:'When you face the table signs, higher numbers are to your left.',project:{name:cur.name,team:cur.team},lost:lost,onMap:function(){map[1](true);},onAskStaff:function(){ skip('cant-find',''); }})),
         mb,
         sheet[0]&&h(G.SkipSheet,{project:cur.name,onCancel:function(){sheet[1](false);},onSkip:skip}));
     }
 
     else if(S==='evaluate'&&cur){
-      var t0=T(cur.id), ev=evals[0][cur.id]||{}, locked=WALK&&!checked, byName=V.check.state==='name', lockMsg='Check the table first: scan its placard or type its code.';
+      var t0=T(cur.id), ev=evals[0][cur.id]||{};
       var ttEl=elig(cur.id,'table');
       body=h(G.JudgeShell,shell({timer:timer,screenKey:'evaluate'+cur.id,
         announce:loading[0]?'Loading your next project…':'Now judging '+cur.name+', table '+cur.table+'.',
-        footer:h(G.ActionBar,null,over?null:h(G.Button,{variant:'ghost',icon:'skip',settle:true,settleKey:cur.id,onClick:function(){sheet[1](true);}},'Skip'),h(G.Button,{size:'lg',iconRight:'arrow',block:over,settle:true,settleKey:cur.id,disabled:loading[0]||locked,onClick:function(e){ if(e&&e.detail>0&&micWaiting()) return; submit(); }},over?'Submit final evaluation':'Submit evaluation'))}),
+        footer:h(G.ActionBar,null,over?null:h(G.Button,{variant:'ghost',icon:'skip',settle:true,settleKey:cur.id,onClick:function(){sheet[1](true);}},'Skip'),h(G.Button,{size:'lg',iconRight:'arrow',block:over,settle:true,settleKey:cur.id,disabled:loading[0],onClick:function(e){ if(e&&e.detail>0&&micWaiting()) return; submit(); }},over?'Submit final evaluation':'Submit evaluation'))}),
       h(G.Wayfinding,{room:'4217',table:cur.table,label:pos(order[0].length+1,order[0].length+queue[0].length),onMap:function(){map[1](true);}}),
-      h(G.TableCheck,{key:cur.id+'c',project:{name:cur.name,table:cur.table,team:cur.team},room:'4217',state:V.check.state,result:V.check.result,via:V.check.via,value:V.check.raw,onChange:function(v){setCheck({raw:v});},
-        triesLeft:V.check.triesLeft,onCheck:runCheck,onScan:startScan,onCancelScan:cancelScan,onRetry:function(){setCheck({state:'idle',result:null,raw:''});},
-        onName:function(){ var cid='c'+Date.now().toString(36)+(++cidN.current); setCheck({state:'name',via:'name',raw:''});
-          if(offRef.current) enqueue('arrive:'+cur.id,{method:'name',code:cur.table,cid:cid,at:Date.now()},true); else { M.lease(vid(cur.id),cur.table); M.arrive({visitId:vid(cur.id),judgeId:'j1',code:cur.table,method:'name',clientId:cid}); } },
-        onMap:function(){map[1](true);},
-        scanPreview:scanSeen[0]?h(G.QR,{value:scanSeen[0].url,label:'Placard QR'}):undefined}),
       loading[0]?h(G.ProjectSkeleton,{key:'skel',rows:3}):h(G.ProjectHeader,{key:cur.id+'h',as:'h1',name:cur.name,path:cur.path,table:cur.table,room:'4217',tracks:cur.tracks,showLocation:false,eyebrow:'Now judging',tagline:cur.tagline}),
       !loading[0]&&h('div',{className:'gv-disclosures',key:cur.id+'d'},
         h(G.Disclosure,{icon:'doc',title:'Devpost description'},cur.description,h('a',{className:'gv-link gv-link--block',href:'https://devpost.com/software/'+cur.slug,target:'_blank',rel:'noopener'},h('span',null,'Open on Devpost'),h(G.Icon,{name:'external'}))),
@@ -739,7 +645,7 @@
       !loading[0]&&h(G.Garland,{key:cur.id+'g'}),
       // Table talk sits between the disclosures and the notes; it never blocks Submit or Skip (Submit ignores a finger tap only while the microphone is starting: micWaiting).
       h(G.TableTalk,{key:cur.id+'t',project:cur.name,mode:'table',state:t0.state,attemptsUsed:t0.attemptsUsed,marks:t0.marks,warn:t0.warn,pausedReason:t0.pausedReason,failedAt:t0.failedAt,ai:!aiOff[0],demo:true,
-          eligibility:ttEl,disabled:ttEl.allowed&&(locked||byName),lockedReason:locked?lockMsg:byName?'Scan the placard or type its code to use Table talk.':t0.lockedReason,lockedSub:t0.lockedSub,
+          eligibility:ttEl,lockedReason:t0.lockedReason,lockedSub:t0.lockedSub,
           elapsed:talkLive[0].elapsed,level:talkLive[0].level,meta:t0.meta,highlights:hlProps(cur.id),
           onAsk:function(){ if(!elig(cur.id,'table',true).allowed) return; setTalk(cur.id,{state:'consent'}); },
           onConsent:function(){ startTalk(cur.id,'table'); },
@@ -749,7 +655,7 @@
           onMark:markTalk,onPause:function(){ eng.current&&eng.current.engine.pause(); },onResume:resumeTalk,onStop:stopTalk,onStopDelete:stopDelete,
           onRetry:function(){ if(!elig(cur.id,'table',true).allowed) return; setTalk(cur.id,{state:'consent'}); },
           onDiscard:function(){ var t=T(cur.id), u=t.attemptsUsed; setTalk(cur.id,{state:u<2?'retry':'used-up',items:(t.items||[]).filter(isKept),prize:null,fallback:null,demoSuggested:null,meta:null,lowAudio:false}); say('Deleted what was heard. Your typed notes stay.'); }}),
-      h(G.DemoStatus,{key:cur.id+'s',value:ev.demo||null,suggested:polic[0].eventEnabled?t0.demoSuggested||null:null,disabled:locked,lockedReason:locked?lockMsg:null,onChange:function(v){patch(cur.id,{demo:v}); enqueue('eval:'+cur.id);}}),
+      h(G.DemoStatus,{key:cur.id+'s',value:ev.demo||null,suggested:polic[0].eventEnabled?t0.demoSuggested||null:null,onChange:function(v){patch(cur.id,{demo:v}); enqueue('eval:'+cur.id);}}),
       // Notes this phone kept that another device's newer notes made old: set aside above the notes box, never sent over the newer ones.
       older[0][cur.id]&&h('div',{key:cur.id+'o',className:'gv-alert gv-alert--warn',role:'group','aria-label':'Older notes on this phone'},
         h(G.Icon,{name:'alert',size:'wide'}),
@@ -757,9 +663,9 @@
           h('div',null,h('b',null,OLDER.title),h('p',null,OLDER.body(cur.name)),h('p',{className:'gj-older'},older[0][cur.id].note||OLDER.noWords),older[0][cur.id].noms.length>0&&h('p',null,'Nominated on this phone: '+older[0][cur.id].noms.join(', '))),
           h(G.Button,{variant:'secondary',size:'lg',onClick:function(){ addOlder(cur.id); }},OLDER.add),
           h(G.Button,{variant:'ghost',size:'lg',onClick:function(){ dropOlder(cur.id); }},OLDER.discard))),
-      h(G.NotesField,{key:cur.id+'n',value:draft.note,syncKey:syncN[0],disabled:locked,placeholder:locked?'Check the table first, then write notes.':undefined,onChange:function(v){patch(cur.id,{note:v}); enqueue('eval:'+cur.id);},onSave:syncNote(cur.id)}),
-      h(G.NominationPicker,{key:cur.id+'p',prizes:PRIZES,value:draft.noms,disabled:locked,onChange:function(n){patch(cur.id,{noms:n}); enqueue('eval:'+cur.id);},hint:locked?lockMsg:byName?'Confirmed by name: nominations are held until staff check this table. Nominate only standouts.':'Nominate only standouts. About 1 in 5 projects per prize.'}),
-      sheet[0]&&h(G.SkipSheet,{project:cur.name,exclude:byName?['absent']:undefined,excludeNote:byName?'Scan the placard or type its code to report the team absent.':undefined,onCancel:function(){sheet[1](false);},onSkip:skip}));
+      h(G.NotesField,{key:cur.id+'n',value:draft.note,syncKey:syncN[0],onChange:function(v){patch(cur.id,{note:v}); enqueue('eval:'+cur.id);},onSave:syncNote(cur.id)}),
+      h(G.NominationPicker,{key:cur.id+'p',prizes:PRIZES,value:draft.noms,onChange:function(n){patch(cur.id,{noms:n}); enqueue('eval:'+cur.id);},hint:'Nominate only standouts. About 1 in 5 projects per prize.'}),
+      sheet[0]&&h(G.SkipSheet,{project:cur.name,onCancel:function(){sheet[1](false);},onSkip:skip}));
     }
 
     else if(S==='waiting'&&cur){ var rest0=queue[0].map(function(id){return BY[id];});
@@ -776,7 +682,7 @@
     }
 
     else if(S==='held'&&cur) body=h(G.JudgeShell,shell({timer:timer,screenKey:'held'+cur.id,
-        footer:h(G.ActionBar,null,h(G.Button,{variant:'ghost',settle:true,settleKey:'held',onClick:endWithout},over?'Finish Round 1':'End Round 1'),h(G.Button,{size:'lg',iconRight:'arrow',settle:true,settleKey:'held',onClick:function(){go('evaluate',function(){ setVisit({phase:'table'}); });}},'I found it'))}),
+        footer:h(G.ActionBar,null,h(G.Button,{variant:'ghost',settle:true,settleKey:'held',onClick:endWithout},over?'Finish Round 1':'End Round 1'),h(G.Button,{size:'lg',iconRight:'arrow',settle:true,settleKey:'held',onClick:function(){go('evaluate');}},'Open evaluation'))}),
       h(G.Wayfinding,{room:'4217',table:cur.table,label:'Last table',onMap:function(){map[1](true);}}),
       h('div',{className:'gv-step'},offline[0]?'Ping saved on this phone':'Staff pinged'),
       h('h1',{className:'gv-h1 gv-h1--sm'},offline[0]?'Find a staff member':'Staff are on it'),
@@ -805,7 +711,7 @@
           return h(tag,{className:'gv-note',key:x.id,type:locked2?undefined:'button',onClick:locked2?undefined:function(){ if(x.skipped) unskip[1](x.id); else editing[1](x.id); }},
             !locked2&&h('span',{className:'gv-sr'},x.skipped?'Put back: ':'Edit: '),
             h('span',{className:'gv-note__top'},h('span',{className:'gv-note__name'},x.name),x.skipped?h(G.Badge,{tone:'warn',className:'gv-badge--stamp'},'Skipped'):h(G.Badge,{tone:'success',className:'gv-badge--stamp'},'Judged')),
-            h('span',{className:'gv-row',style:{gap:'var(--space-1)'}},h(G.PathBadge,{path:x.path}),h(G.Badge,{mono:true},'Table '+x.table),(x.nominations||[]).map(function(m){return h(G.Badge,{tone:'brand',icon:'star',key:m},m+(x.held?' · pending':''));}),!locked2&&x.toReview>0&&h(G.Badge,{tone:'warn',icon:'mic'},plural(x.toReview,'highlight','highlights')+' to review')),
+            h('span',{className:'gv-row',style:{gap:'var(--space-1)'}},h(G.PathBadge,{path:x.path}),h(G.Badge,{mono:true},'Table '+x.table),(x.nominations||[]).map(function(m){return h(G.Badge,{tone:'brand',icon:'star',key:m},m);}),!locked2&&x.toReview>0&&h(G.Badge,{tone:'warn',icon:'mic'},plural(x.toReview,'highlight','highlights')+' to review')),
             !x.skipped&&x.recall&&h(G.RecallBlock,{rows:x.recall}),
             h('span',{className:'gv-note__body'+(x.recall?' note__clamp':'')},x.skipped?SKIP_LABEL[x.skipped]+(x.skipNote?': '+x.skipNote:''):(x.notes||'No notes yet.')),
             !locked2&&h('span',{className:'gv-note__edit','aria-hidden':true},h(G.Icon,{name:x.skipped?'arrow':'notes'}),x.skipped?'Tap to put back':'Tap to edit'));}))
@@ -817,7 +723,7 @@
           ?h(G.InlineConfirm,{confirmLabel:unsent?'Delete '+unsent+' and sign out':'Sign out',cancelLabel:unsent?'Keep them':'Cancel',onConfirm:reset,onCancel:function(){askOut[1](false);}},
               unsent?[h('b',{key:'b'},'You’re offline with '+plural(unsent,'unsent item','unsent items')+'.'),' Signing out now deletes them from this phone. Reconnect first and they are sent.']:'Sign out? Your work is already sent. This phone is cleared, so the next person sees nothing.')
           :h('div',{className:'gj-stack-end__row'},h(G.Button,{variant:'ghost',settle:true,settleKey:'so'+(ed?ed.id:'')+(us?us.id:''),onClick:function(){askOut[1](true);}},'Sign out (Sarah Kim)'))),
-        ed&&h(EditNotes,{project:ed,draft:evals[0][ed.id]||{note:'',noms:[]},syncKey:syncN[0],hlProps:hlProps(ed.id),memo:memoEd,hideHl:!!memoEd&&memoEd.props.state==='ready',pendingNoms:nomsHeld(ed.id),onSave:syncNote(ed.id),onPatch:function(p){patch(ed.id,p); enqueue('eval:'+ed.id);},onClose:function(){ if(eng.current&&eng.current.mode==='memo') stopTalk(); editing[1](null); }}),
+        ed&&h(EditNotes,{project:ed,draft:evals[0][ed.id]||{note:'',noms:[]},syncKey:syncN[0],hlProps:hlProps(ed.id),memo:memoEd,hideHl:!!memoEd&&memoEd.props.state==='ready',onSave:syncNote(ed.id),onPatch:function(p){patch(ed.id,p); enqueue('eval:'+ed.id);},onClose:function(){ if(eng.current&&eng.current.mode==='memo') stopTalk(); editing[1](null); }}),
         us&&h(Unskip,{project:us,reason:SKIP_LABEL[(evals[0][us.id]||{}).skipped]||'Skipped',onClose:function(){unskip[1](null);},onUnskip:function(){putBack(us.id);}}));
     }
 
@@ -845,7 +751,7 @@
         : h(G.JudgeShell,shell({screenKey:'round2',footer:h(G.ActionBar,null,h(G.Button,{size:'lg',block:true,iconRight:'arrow',settle:true,settleKey:'submit',disabled:!fin.length,onClick:function(){ enqueue('rank'); G.swap(function(){r2done[1](true);}); }},'Submit my ranking'))}),
           h('div',{className:'gv-step'},'Round 2 · Best UI/UX · Room 2405'),
           h('h1',{className:'gv-h1 gv-h1--sm'},'Rank the finalists'),
-          h('p',{className:'gv-lede',style:{marginTop:0}},'Watch each Devpost demo, then order them with the arrows.'),
+          h('p',{className:'gv-lede',style:{marginTop:0}},'Watch each Devpost demo, then drag the handles or use the arrows to rank the finalists.'),
           h(G.DeliberationBoard,{top:3,nominees:fin,onReorder:function(l){ranking[1](l); enqueue('rank');}})); }
 
     // A new version was deployed while this page was open: the phone's own alerts sit above every screen of the app (the sign-in pages are not
@@ -866,7 +772,7 @@
     // States: show any state the screen can't reach by itself (recorder failures, busy tables, a long walk).
     if(judging&&cur) demo.push(h('select',{key:'st','aria-label':'Show a state',value:demoState[0],onChange:function(e){applyDemo(e.target.value);}},
       h('option',{value:''},'States'),
-      h('optgroup',{label:'Table'},h('option',{value:'lost'},'Walked 3 min'),h('option',{value:'scan-a14'},'Next scan reads A14'),h('option',{value:'camera'},'Camera blocked'),S==='waiting'?h('option',{value:'free'},'Free a table now'):h('option',{value:'busy'},'All tables busy'),S==='evaluate'&&h('option',{value:'older'},'Older notes on this phone')),
+      h('optgroup',{label:'Table'},h('option',{value:'lost'},'Walked 3 min'),S==='waiting'?h('option',{value:'free'},'Free a table now'):h('option',{value:'busy'},'All tables busy'),S==='evaluate'&&h('option',{value:'older'},'Older notes on this phone')),
       h('optgroup',{label:'Table talk'},['starting','denied','mic-busy','unsupported','offline-queued','too-noisy','failed','retry'].map(function(v){return h('option',{key:v,value:v},v==='starting'?'waiting for the mic':v.replace('-',' '));}),h('option',{value:'failed-start'},'mic didn’t start'),h('option',{value:'used'},'used up'),h('option',{value:'event'},polic[0].eventEnabled?'off for the event':'back on for the event'),h('option',{value:'optout'},cur&&polic[0].optedOut.indexOf(cur.id)>=0?'team agreed after all':'team opted out'),h('option',{value:'ai'},aiOff[0]?'AI summaries on':'AI summaries off'),h('option',{value:'slow'},slowMic[0]?'Mic starts at once':'Slow mic start'),h('option',{value:'mic'},useMic[0]?'Use the sample conversation':'Use my microphone')),
       h('optgroup',{label:'Network'},h('option',{value:'sync-fail'},'Next send fails'),h('option',{value:'stale'},'New version ready'))));
     demo.push(h('button',{key:'rs',type:'button',onClick:reset},'Restart'));

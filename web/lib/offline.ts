@@ -757,7 +757,14 @@ export function useOutbox(
         clearTimeout(timer.current)
         const run = (async () => {
             try {
-                const r = await flushOutbox(kv(), scope, send)
+                const r = await flushOutbox(
+                    kv(),
+                    scope,
+                    send,
+                    undefined,
+                    undefined,
+                    true,
+                )
                 changed()
                 // A refusal the phone couldn't save keeps its item queued: every screen says so.
                 setStorageFault(scope, !!r.storageError)

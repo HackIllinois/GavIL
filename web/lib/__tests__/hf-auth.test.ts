@@ -395,14 +395,14 @@ describe("S8 + S23: the magic-link redeem route verifies the JWT before installi
         }
     })
 
-    it("a placard scanned before signing in: the redeem goes back to that table", async () => {
+    it("a legacy pending table scan does not change the desk or email sign-in destination", async () => {
         const { grantSecret, mintPendingScan } = await import("../auth/grant")
         const pending = mintPendingScan(
             { code: "A12", k: "k".repeat(43) },
             grantSecret()!,
         )
         const r = await redeem(mockToken("judge"), { cookie: "t-1", pending })
-        expect(r.to).toBe("/t/A12")
+        expect(r.to).toBe("/judge")
         expect(r.session).toBeDefined()
         // A forged pending cookie is ignored: home.
         const forged = await redeem(mockToken("judge"), {

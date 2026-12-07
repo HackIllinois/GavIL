@@ -931,6 +931,8 @@ export interface Visit {
     judgeId: string
     projectId: string
     leasedAt: string
+    /** Server time when the judge opened the evaluation. This records app activity. */
+    evaluationStartedAt?: string
     leaseExpiresAt: string
     status: VisitStatus
     phase: VisitPhase

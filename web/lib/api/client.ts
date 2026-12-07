@@ -352,7 +352,10 @@ export interface GavilApi {
          * At table: extends the lease, or revives a lapsed one if nobody else was sent.
          * En route: never extended (the 4-min walk window is fixed). 409 LeaseEnded otherwise.
          */
-        renewVisit(visitId: string, scope?: JudgeScoped): Promise<Visit>
+        renewVisit(
+            visitId: string,
+            scope?: JudgeScoped & { startEvaluation?: boolean },
+        ): Promise<Visit>
         /** "Can't find the table": defers the visit, pings staff, returns the next project. */
         deferVisit(visitId: string, scope?: JudgeScoped): Promise<NextProject>
         saveDraft(

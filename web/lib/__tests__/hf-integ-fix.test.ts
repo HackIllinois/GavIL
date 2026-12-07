@@ -14,12 +14,7 @@ import { NextRequest } from "next/server"
 import { createElement, type ReactElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { createMockApi, mockPlacard, mockStore } from "../api/mock"
-import type {
-    ArrivalScan,
-    SessionPayload,
-    StaffTask,
-    Visit,
-} from "../api/types"
+import type { SessionPayload, StaffTask, Visit } from "../api/types"
 import { MOCK_USERS } from "../auth/session"
 import { GRANT_COOKIE } from "../auth/grant"
 import { speedSignals, type SpeedInput } from "../floor"
@@ -29,7 +24,6 @@ import {
     arrivalFields,
     queueableArrival,
     SCAN_UNSENT,
-    scanAnswer,
 } from "../judge-ui"
 import type { EvaluateScreenProps } from "../../app/judge/evaluate/EvaluateScreen"
 import {
@@ -107,9 +101,7 @@ vi.mock("../../app/admin/actions", () => ({
     markPresent: async () => ({ ok: true }),
 }))
 
-import { arrive, arriveAt } from "../../app/judge/actions"
 import EvaluatePage from "../../app/judge/evaluate/page"
-import ComparePage from "../../app/judge/compare/page"
 import { GET as placardRoute } from "../../app/t/[code]/route"
 import { TaskList } from "../../app/admin/TaskList"
 
@@ -122,7 +114,7 @@ const evOf = (judgeId: string, projectId: string) =>
 const prizeCount = async (id: string) =>
     (await admin().admin.prizes()).find((p) => p.id === id)!
 
-/** The camera opens the placard URL: /t swaps its k for the grant cookie on this "phone". */
+/** Open an old judge-facing printed table link. */
 async function cameraScan(code: string): Promise<string> {
     const t = await placardRoute(
         new NextRequest(
@@ -130,7 +122,7 @@ async function cameraScan(code: string): Promise<string> {
         ),
         { params: Promise.resolve({ code }) },
     )
-    server.jar.set(GRANT_COOKIE, t.cookies.get(GRANT_COOKIE)!.value)
+    expect(t.cookies.get(GRANT_COOKIE)).toBeUndefined()
     return t.headers.get("location")!.replace("http://localhost:3107", "")
 }
 
@@ -333,94 +325,41 @@ describe("S3: the last table's placard after Submit is that visit's proof", () =
     })
 })
 
-describe("S3 end to end: /t after Submit → the screen the phone is on → one POST", () => {
-    it("the next table on the evaluate screen: the one arrive POST answers EarlierTable (no wrong code, grant spent)", async () => {
+describe("legacy table links after Submit", () => {
+    it("leaves the previous visit and nominations unchanged while showing the next table", async () => {
         const { n, code } = await nameSubmit()
-        const to = await cameraScan(code)
-        expect(to).toBe(`/judge/evaluate?at=${code}&via=scan`)
+        expect(await cameraScan(code)).toBe("/judge/evaluate")
         const page = (await EvaluatePage({
-            searchParams: Promise.resolve({ at: code, via: "scan" }),
+            searchParams: Promise.resolve({}),
         })) as ReactElement<EvaluateScreenProps>
-        expect(page.props.scan).toEqual({ code })
         const visit = page.props.visit!
         expect(visit.id).not.toBe(n.visit!.id)
-        server.calls = []
-        const r = await arrive(
-            visit.id,
-            { ...arrivalFields("scan", code)!, clientId: "arr-1" },
-            "j1",
-        )
-        expect(r).toMatchObject({
-            ok: false,
-            status: 409,
-            code: "EarlierTable",
-            details: { released: true, visitId: n.visit!.id },
-        })
-        expect(arrivalAnswer(r)).toMatchObject({
-            kind: "earlier",
-            released: true,
-        })
-        expect(server.calls.filter((c) => c.method === "arrive")).toHaveLength(
-            1,
-        )
-        expect(server.jar.has(GRANT_COOKIE)).toBe(false)
         expect(visitOf(visit.id).wrongCodes ?? 0).toBe(0)
-        expect(evOf("j1", n.project!.id).nominationsReleasedBy).toBe("scan")
+        expect(visitOf(visit.id).arrivedAt).toBeUndefined()
+        expect(evOf("j1", n.project!.id)).toMatchObject({
+            arrivedBy: "name",
+            nominationsPending: true,
+        })
+        expect(server.calls.map(({ method }) => method)).toEqual(["me", "next"])
     })
 
-    it("a comparison owed: the evaluate page forwards the scan to compare, which posts it once (arriveAt)", async () => {
-        // One table with the placard first, so the name-only one is the second (a compare is owed).
-        const api = judge("j1")
-        const a = await api.judging.next()
-        await api.judging.arrive(a.visit!.id, typed(a.project!.tableCode))
-        await api.judging.submitEvaluation({
+    it("routes to the owed comparison without carrying the scan parameters", async () => {
+        const api = judge("j1").judging
+        const first = await api.next()
+        await api.arrive(first.visit!.id, typed(first.project!.tableCode))
+        await api.submitEvaluation({
             clientId: cid("e"),
-            projectId: a.project!.id,
+            projectId: first.project!.id,
             notes: "",
             nominations: [],
         })
         const { n, code } = await nameSubmit()
-        expect((await api.judging.next()).status).toBe("compare")
-        await cameraScan(code)
+        expect(await cameraScan(code)).toBe("/judge/evaluate")
         await expect(
-            EvaluatePage({
-                searchParams: Promise.resolve({ at: code, via: "scan" }),
-            }),
-        ).rejects.toThrow(`redirect /judge/compare?at=${code}&via=scan`)
-        const cmp = (await ComparePage({
-            searchParams: Promise.resolve({ at: code, via: "scan" }),
-        })) as ReactElement<{ scan?: { code: string } | null }>
-        expect(cmp.props.scan).toEqual({ code })
-        // What ScanNote posts: the code alone; the server action adds the token from the grant.
-        server.calls = []
-        const r = await arriveAt(code, "scan", "j1", "scan-1")
-        expect(r.ok && (r.data as ArrivalScan).result).toBe("earlier")
-        expect(
-            server.calls.filter((c) => c.method === "arriveAt"),
-        ).toHaveLength(1)
-        expect(server.jar.has(GRANT_COOKIE)).toBe(false)
-        expect(evOf("j1", n.project!.id).nominationsReleasedBy).toBe("scan")
-        expect(scanAnswer(r, code, "compare")).toEqual({
-            msg: `Placard ${code} checked: your nominations for ${n.project!.name} count now.`,
-        })
-        // Nothing owed for this code: the compare screen says what to do instead.
-        expect(
-            scanAnswer(
-                {
-                    ok: true,
-                    data: {
-                        result: "no-visit",
-                        code: "A22",
-                        projectName: "Atlas",
-                        message: "…",
-                    },
-                },
-                "A22",
-                "compare",
-            ),
-        ).toEqual({
-            msg: "You scanned A22. Compare these two first: your next table comes right after.",
-        })
+            EvaluatePage({ searchParams: Promise.resolve({}) }),
+        ).rejects.toThrow(/^redirect \/judge\/compare$/)
+        expect(evOf("j1", n.project!.id).nominationsPending).toBe(true)
+        expect(server.calls.map(({ method }) => method)).toEqual(["me", "next"])
     })
 })
 

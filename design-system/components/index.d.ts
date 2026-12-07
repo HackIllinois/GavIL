@@ -43,7 +43,7 @@ export interface AdmissionsTableProps { rows: Applicant[]; role: 'admin'|'staff'
 export interface FlagCardProps { name: string; path: Path; table: number|string; room: string; flags: { kind: 'late'|'unregistered'|'path'|'size'|'duplicate'; detail?: string }[]; onClear?: () => void; onEscalate?: () => void; clearLabel?: string; readOnly?: boolean; busy?: 'clear'|'escalate'|boolean; /** changes whenever the list of cards does: both buttons ignore pointer taps for dur-settle after it changes */ settleKey?: string|number }
 export interface CoverageMeterProps { rooms: { room: string; total: number; twice: number; once: number }[]; unjudged?: string[] }
 export interface StatTileProps { label: string; value: React.ReactNode; sub?: string }
-export interface DeliberationBoardProps { onReorder?: (list: DeliberationBoardProps['nominees']) => void; nominees: { id?: string|number; name: string; path: Path; table: number|string; nominations: number; href?: string }[]; top?: number; emptyTitle?: string; emptyBody?: string }
+export interface DeliberationBoardProps { onReorder?: (list: DeliberationBoardProps['nominees']) => void; nominees: { id?: string|number; name: string; path: Path; table: number|string; nominations: number; href?: string; recused?: boolean; withdrawn?: boolean }[]; top?: number; emptyTitle?: string; emptyBody?: string }
 export type PropName = 'wagon'|'horseshoe'|'cactus-tall'|'cactus-round'|'cactus-bushes'|'neon-board';
 export interface EmptyStateProps { title: string; icon?: IconName; prop?: PropName; body?: string; action?: React.ReactNode; as?: 'h1'|'h2'|'h3'|'h4' }
 /** The 2027 marks (assets/brand). White: `lockup`, `h-mark` (wood, ground-deep, the painted ground; never paper). Black: `longhorn`, `longhorn-alt` (paper). */

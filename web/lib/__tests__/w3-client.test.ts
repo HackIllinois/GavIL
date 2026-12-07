@@ -559,29 +559,13 @@ describe("31 · an arrival's id is the same for the same attempt", () => {
     })
 })
 
-describe("25 · every write for a table goes through one helper that queues it behind the check-in", () => {
+it("draft, evaluation, skip and can't-find use the retry queue without an arrival dependency", () => {
     const src = readFileSync(
         path.join(__dirname, "../../app/judge/evaluate/EvaluateScreen.tsx"),
         "utf8",
     )
-    it("sendOrQueue is called once, inside sendTable, with behind: behindCheckIn()", () => {
-        expect(src.match(/sendOrQueue\(/g)).toHaveLength(1)
-        const at = src.indexOf("function sendTable")
-        expect(at).toBeGreaterThan(0)
-        const body = src.slice(at, at + 600)
-        expect(body).toMatch(/sendOrQueue\(/)
-        expect(body).toMatch(/behind: behindCheckIn\(\)/)
-    })
-    it("draft, evaluation, skip and 'can't find' all use it", () => {
-        for (const needle of [
-            "const write = draftWrite(text, n)",
-            "write,\n                async () => {\n                    const r = await submitEvaluation(",
-            'kind: "skip"',
-            'kind: "defer"',
-        ])
-            expect(src).toContain(needle)
-        expect(src.match(/sendTable\(/g)!.length).toBe(4)
-    })
+    expect(src.match(/sendOrQueue\(/g)).toHaveLength(4)
+    expect(src).not.toContain("behindCheckIn")
 })
 
 describe("25 · behaviour: a table's writes wait behind its own queued check-in", () => {

@@ -447,9 +447,14 @@ async function talkHighlightsRun(
 export async function renewVisit(
     visitId: string,
     judgeId: string,
+    startEvaluation = false,
 ): Promise<ActionResult<Visit>> {
     return run(
-        async () => (await getApi()).judging.renewVisit(visitId, { judgeId }),
+        async () =>
+            (await getApi()).judging.renewVisit(visitId, {
+                judgeId,
+                ...(startEvaluation ? { startEvaluation } : {}),
+            }),
         judgeId,
         undefined,
         "answer",

@@ -10,6 +10,8 @@
  * layout shift).
  */
 
+import { eventTheme } from "./theme"
+
 export type ArtName =
     | "lockup"
     | "h-mark"
@@ -102,15 +104,13 @@ export const ART_OFF: Readonly<Record<string, readonly ArtName[]>> = {
 
 /**
  * The page's theme: `data-theme` on <html> in the browser; on the server, plain when the event
- * is (GAVIL_THEME=plain), which is exactly what the root layout put on <html>, so the server
+ * uses Plain, as the root layout does, so the server
  * render and the first client render agree.
  */
 function pageThemeNow(): string {
     if (typeof document !== "undefined")
         return document.documentElement.getAttribute("data-theme") ?? ""
-    return process.env.GAVIL_THEME?.trim().toLowerCase() === "plain"
-        ? "plain"
-        : ""
+    return eventTheme() === "plain" ? "plain" : ""
 }
 
 /** The picture's url and own pixel size, or null for a name that is not art (or that the theme leaves out). */

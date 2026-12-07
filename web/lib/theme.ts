@@ -35,9 +35,9 @@ export const otherTheme = (t: Theme): Theme =>
 
 /**
  * The look the whole event uses, set once per deployment with GAVIL_THEME:
- * - unset or "brand": this year's brand (tokens.json "sunset", with its "night" variant behind the
+ * - "brand": this year's brand (tokens.json "sunset", with its "night" variant behind the
  *   Day/Night switch);
- * - "plain": the year-agnostic theme (tokens.json "plain"): neutral colours, one sans family, no
+ * - unset or "plain": the year-agnostic theme (tokens.json "plain"): neutral colours, one sans family, no
  *   art. It has no night variant, so the switch hides.
  * Switching is this one variable: every colour, shadow and art file is a token, so a component
  * never needs to change.
@@ -47,7 +47,7 @@ export type EventTheme = "brand" | "plain"
 export function eventTheme(
     env: Record<string, string | undefined> = process.env,
 ): EventTheme {
-    return env.GAVIL_THEME?.trim().toLowerCase() === "plain" ? "plain" : "brand"
+    return env.GAVIL_THEME?.trim().toLowerCase() === "brand" ? "brand" : "plain"
 }
 
 /** The `data-theme` the page is drawn in: plain for a plain event, else the judge's own day/night. */

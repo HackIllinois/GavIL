@@ -110,6 +110,7 @@
     table: 'M5 9h14 M5 15h14 M10 4 8 20 M16 4l-2 16',
     chevron: 'm6 9 6 6 6-6',
     up: 'm6 15 6-6 6 6',
+    grip: 'M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01',
     check: 'M20 6 9 17l-5-5',
     plus: 'M12 5v14 M5 12h14',
     skip: 'M6 5l9 7-9 7z M18 5v14',
@@ -1098,33 +1099,67 @@
   // lands on the row that slid under the thumb or on the same arrow again, so a double tap moves a row exactly once.
   // Keyboard presses (Enter/Space, detail 0) are never throttled. A new move cancels the running FLIP before measuring.
   function DeliberationBoard(p) {
-    var st = useState(p.nominees || []), list = st[0], top = p.top || 3, msg = useState('');
-    var rows = useRef({}), btns = useRef({}), before = useRef(null), last = useRef({ t: -Infinity }), refocus = useRef(null);
+    var st = useState(p.nominees || []), list = st[0], top = p.top || 3, msg = useState(''), drag = useState(null);
+    var rows = useRef({}), btns = useRef({}), before = useRef(null), last = useRef({ t: -Infinity }), refocus = useRef(null), pointer = useRef(null), board = useRef(null);
     // Re-sync from props only when their content changes (ids, order, counts), not on every new array: a parent that
     // rebuilds the same list each render must not undo the judge's reorder.
-    var propKey = (p.nominees || []).map(function (x) { return idOf(x) + ':' + x.nominations; }).join('|');
-    useEffect(function () { st[1](p.nominees || []); }, [propKey]);
+    var propKey = (p.nominees || []).map(function (x) { return idOf(x) + ':' + x.nominations + ':' + !!x.withdrawn + ':' + !!x.recused; }).join('|');
+    useEffect(function () { st[1](p.nominees || []); pointer.current = null; drag[1](null); }, [propKey]);
     function idOf(x) { return x.id != null ? String(x.id) : x.name; }
+    function blocked(i, j) {
+      if (i < 0 || j < 0 || j >= list.length || i === j || list[i].recused) return true;
+      var withdrawn = !!list[i].withdrawn;
+      return list.slice(Math.min(i, j), Math.max(i, j) + 1).some(function (x) { return !!x.withdrawn !== withdrawn || x.recused; });
+    }
+    var cut = Math.min(top, list.filter(function (x) { return !x.withdrawn && !x.recused; }).length);
     function ord(n) { var s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
     // Where each row is on screen now (a running FLIP included), so an interrupted swap continues from what the eye sees.
     function snap() { var o = {}; for (var k in rows.current) { var el = rows.current[k]; if (el) o[k] = el.getBoundingClientRect().top; } return o; }
-    function move(i, d, e) {
-      var j = i + d; if (j < 0 || j >= list.length) return;
-      var id = idOf(list[i]), t = now(), tap = !!(e && e.detail > 0);
-      if (tap && t - last.current.t < tokenMs('dur-settle', 450)) return;
-      if (tap) last.current = { t: t };
+    function reorder(i, j, keepFocus) {
+      if (blocked(i, j)) return;
       before.current = snap();
-      var n = list.slice(), x = n[i]; n[i] = n[j]; n[j] = x;
-      refocus.current = { id: id, dir: d, at: j, n: n.length };
+      var n = list.slice(), x = n.splice(i, 1)[0], d = j < i ? -1 : 1;
+      n.splice(j, 0, x);
+      var next = n[j + d], stuck = !next || !!next.withdrawn !== !!x.withdrawn || next.recused;
+      refocus.current = { id: idOf(x), dir: d, stuck: stuck, keepFocus: keepFocus };
       st[1](n); msg[1](x.name + ' moved to ' + ord(j + 1) + ' of ' + n.length); haptic('tap');
       p.onReorder && p.onReorder(n);
     }
+    function move(i, d, e) {
+      if (blocked(i, i + d)) return;
+      var t = now(), tap = !!(e && e.detail > 0);
+      if (tap && t - last.current.t < tokenMs('dur-settle', 450)) return;
+      if (tap) last.current = { t: t };
+      reorder(i, i + d, true);
+    }
+    // The handle captures a mouse, pen or touch. Hit testing ignores the captured event target;
+    // only a row in this board can receive the moving finalist.
+    function dragStart(e, i) {
+      if (pointer.current || e.button !== 0 || (blocked(i, i - 1) && blocked(i, i + 1))) return;
+      e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId);
+      pointer.current = { pointerId: e.pointerId, from: idOf(list[i]) };
+      drag[1]({ from: pointer.current.from, to: null });
+    }
+    function target(e) {
+      var el = document.elementFromPoint(e.clientX, e.clientY), row = el && el.closest('[data-rank-id]');
+      return row && row.closest('.gv-delib') === board.current ? row.getAttribute('data-rank-id') : null;
+    }
+    function index(id) { return list.findIndex(function (x) { return idOf(x) === id; }); }
+    function dragMove(e) {
+      var d = pointer.current; if (!d || d.pointerId !== e.pointerId) return;
+      var to = target(e); if (blocked(index(d.from), index(to))) to = null;
+      drag[1](function (old) { return old && old.to === to ? old : { from: d.from, to: to }; });
+    }
+    function dragEnd(e, drop) {
+      var d = pointer.current; if (!d || d.pointerId !== e.pointerId) return;
+      pointer.current = null; drag[1](null);
+      if (drop) reorder(index(d.from), index(target(e)), false);
+    }
     useLayoutEffect(function () {
       var b = before.current, f = refocus.current; before.current = null; refocus.current = null;
-      if (f) {
+      if (f && f.keepFocus) {
         var dirName = f.dir < 0 ? 'up' : 'down', other = f.dir < 0 ? 'down' : 'up';
-        var stuck = (f.dir < 0 && f.at === 0) || (f.dir > 0 && f.at === f.n - 1);
-        var el = btns.current[f.id + ':' + (stuck ? other : dirName)];
+        var el = btns.current[f.id + ':' + (f.stuck ? other : dirName)];
         el && el.focus({ preventScroll: true });
       }
       if (!b) return;
@@ -1142,18 +1177,26 @@
     var out = [];
     list.forEach(function (x, i) {
       var id = idOf(x);
-      if (i === top) out.push(h('div', { key: 'cut', className: 'gv-delib__cut' }, h('span', { className: 'gv-delib__cut-t' }, 'Below the line')));
-      out.push(h('div', { key: id, className: 'gv-delib__item', 'data-top': i < top, ref: function (el) { rows.current[id] = el; } },
-        h('span', { className: 'gv-delib__rank' }, ord(i + 1)),
-        h('div', null, h('div', { className: 'gv-delib__name' }, x.name), h('div', { className: 'gv-delib__noms' }, x.nominations + ' nominations · Table ' + x.table)),
+      if (i === cut && cut > 0) out.push(h('div', { key: 'cut', className: 'gv-delib__cut' }, h('span', { className: 'gv-delib__cut-t' }, 'Below the line')));
+      var rank = h('span', { className: 'gv-delib__rank' }, x.recused ? '—' : ord(i + 1));
+      var movable = !blocked(i, i - 1) || !blocked(i, i + 1);
+      out.push(h('div', { key: id, className: 'gv-delib__item', 'data-rank-id': id, 'data-top': i < cut && !x.withdrawn && !x.recused,
+        'data-withdrawn': x.withdrawn ? 'true' : undefined, 'data-rank-dragging': drag[0] && drag[0].from === id ? '' : undefined,
+        'data-rank-drop': drag[0] && drag[0].to === id ? '' : undefined, ref: function (el) { rows.current[id] = el; } },
+        movable ? h('span', { className: 'gv-delib__drag', title: 'Drag ' + x.name + ' to reorder', onPointerDown: function (e) { dragStart(e, i); },
+          onPointerMove: dragMove, onPointerUp: function (e) { dragEnd(e, true); }, onPointerCancel: dragEnd, onLostPointerCapture: dragEnd },
+          h(Icon, { name: 'grip' }), rank) : rank,
+        h('div', null, h('div', { className: 'gv-delib__name' }, x.name), h('div', { className: 'gv-delib__noms' }, x.nominations + ' nominations · Table ' + x.table),
+          x.recused && h(Badge, { tone: 'warn', icon: 'shield' }, 'Recused'),
+          x.withdrawn && h(Badge, { tone: 'warn', icon: 'flag' }, 'Pulled · can’t win')),
         h('div', { className: 'gv-delib__meta' }, h(PathBadge, { path: x.path }),
           x.href && h('a', { className: 'gv-link', href: x.href, target: '_blank', rel: 'noopener', 'aria-label': 'Watch the ' + x.name + ' demo on Devpost (opens a new tab)' }, 'Demo', h(Icon, { name: 'external' }))),
         h('div', { className: 'gv-delib__move' },
-          h(Button, { size: 'sm', variant: 'secondary', 'aria-label': 'Move ' + x.name + ' up', disabled: i === 0, btnRef: function (el) { btns.current[id + ':up'] = el; }, onClick: function (e) { move(i, -1, e); } }, h(Icon, { name: 'up' })),
-          h(Button, { size: 'sm', variant: 'secondary', 'aria-label': 'Move ' + x.name + ' down', disabled: i === list.length - 1, btnRef: function (el) { btns.current[id + ':down'] = el; }, onClick: function (e) { move(i, 1, e); } }, h(Icon, { name: 'chevron' })))));
+          h(Button, { size: 'sm', variant: 'secondary', 'aria-label': 'Move ' + x.name + ' up', disabled: blocked(i, i - 1), btnRef: function (el) { btns.current[id + ':up'] = el; }, onClick: function (e) { move(i, -1, e); } }, h(Icon, { name: 'up' })),
+          h(Button, { size: 'sm', variant: 'secondary', 'aria-label': 'Move ' + x.name + ' down', disabled: blocked(i, i + 1), btnRef: function (el) { btns.current[id + ':down'] = el; }, onClick: function (e) { move(i, 1, e); } }, h(Icon, { name: 'chevron' })))));
     });
     out.push(h('span', { key: 'live', className: 'gv-sr', 'aria-live': 'polite' }, msg[0]));
-    return h('div', { className: 'gv-delib' }, out);
+    return h('div', { className: 'gv-delib', ref: board }, out);
   }
 
   // `prop` (wagon, cactus-tall, cactus-round, horseshoe) draws the brand prop above the title instead of the icon medallion.
@@ -1718,8 +1761,7 @@
       h(Wayfinding, { size: 'hero', noun: 'Table', room: p.table, label: p.label || ('Room ' + p.room), board: pr.name, boardLabel: 'Look for', onMap: p.onMap, mapHref: p.mapHref, mapLabel: p.mapLabel || 'Floor plan' }),
       h('section', { className: 'gv-look', 'aria-label': 'Who to look for' },
         team.length > 0 && h('p', { className: 'gv-lede' }, 'Team: ' + team.join(', ')),
-        p.hint && h('p', { className: 'gv-lede' }, p.hint),
-        h('p', { className: 'gv-lede' }, 'At the table, scan the QR on its placard, or type the table code and the 2 characters after the dot.')),
+        p.hint && h('p', { className: 'gv-lede' }, p.hint)),
       h('span', { className: 'gv-sr', role: 'status' }, said[0]),
       p.lost && h('section', { className: 'gv-alert gv-alert--warn gv-lost' }, h(Icon, { name: 'map', size: 'wide' }),
         h('div', null, 'Can’t find it?',

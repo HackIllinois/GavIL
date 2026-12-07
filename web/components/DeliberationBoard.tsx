@@ -1,6 +1,13 @@
 "use client"
 
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react"
+import {
+    Fragment,
+    useEffect,
+    useLayoutEffect,
+    useRef,
+    useState,
+    type PointerEvent,
+} from "react"
 import type { Round2Nominee } from "@/lib/api/types"
 import { ordinal, webUrl } from "@/lib/format"
 import { haptic } from "@/lib/haptics"
@@ -51,6 +58,9 @@ export function DeliberationBoard({
 }: DeliberationBoardProps) {
     const [list, setList] = useState(nominees)
     const [msg, setMsg] = useState("")
+    const drag = useRef<{ id: string; pointer: number } | null>(null)
+    const [dragging, setDragging] = useState<string | null>(null)
+    const [dropOn, setDropOn] = useState<string | null>(null)
     const rows = useRef<Record<string, HTMLElement | null>>({})
     const btns = useRef<Record<string, HTMLElement | null>>({})
     const before = useRef<Record<string, number> | null>(null)
@@ -64,22 +74,31 @@ export function DeliberationBoard({
     // Re-sync from props only when their content changes (ids, order, counts), not on every new array: a parent that
     // rebuilds the same list each render must not undo the judge's reorder.
     const propKey = nominees
-        .map((x) => `${x.id}:${x.nominations}:${x.withdrawn ? 1 : 0}`)
+        .map(
+            (x) =>
+                `${x.id}:${x.nominations}:${x.withdrawn ? 1 : 0}:${x.recused ? 1 : 0}`,
+        )
         .join("|")
     useEffect(() => {
         setList(nominees)
+        drag.current = null
+        setDragging(null)
+        setDropOn(null)
         // eslint-disable-next-line react-hooks/exhaustive-deps -- by content (propKey), not by identity
     }, [propKey])
+    const unavailable = (row: DeliberationNominee) =>
+        row.withdrawn || row.recused
     const blocked = (i: number, d: number) => {
         const j = i + d
         return (
+            i < 0 ||
             j < 0 ||
             j >= list.length ||
-            !!list[i].withdrawn !== !!list[j].withdrawn
+            list.slice(Math.min(i, j), Math.max(i, j) + 1).some(unavailable)
         )
     }
     // The line sits after the last finalist still in, or `top` places, whichever comes first.
-    const cut = Math.min(top, list.filter((x) => !x.withdrawn).length)
+    const cut = Math.min(top, list.filter((x) => !unavailable(x)).length)
     // Where each row is on screen now (a running FLIP included), so an interrupted swap continues from what the eye sees.
     function snap() {
         const o: Record<string, number> = {}
@@ -89,7 +108,7 @@ export function DeliberationBoard({
         }
         return o
     }
-    function move(i: number, d: number, tap: boolean) {
+    function move(i: number, d: number, tap: boolean, focus = true) {
         if (blocked(i, d)) return
         const j = i + d
         const id = list[i].id
@@ -98,15 +117,38 @@ export function DeliberationBoard({
         if (tap) last.current = { t }
         before.current = snap()
         const n = list.slice()
-        const x = n[i]
-        n[i] = n[j]
-        n[j] = x
-        refocus.current = { id, dir: d, at: j, n: n.length }
+        const [x] = n.splice(i, 1)
+        n.splice(j, 0, x)
+        if (focus) refocus.current = { id, dir: d, at: j, n: n.length }
         setList(n)
         setMsg(`${x.name} moved to ${ordinal(j + 1)} of ${n.length}`)
         haptic("tap")
         onReorder?.(n)
     }
+    function dragTarget(e: PointerEvent<HTMLElement>, id: string) {
+        const el = document
+            .elementFromPoint(e.clientX, e.clientY)
+            ?.closest<HTMLElement>("[data-rank-id]")
+        if (
+            !el ||
+            el.closest(".gv-delib") !== e.currentTarget.closest(".gv-delib")
+        )
+            return null
+        const from = list.findIndex((x) => x.id === id)
+        const to = list.findIndex((x) => x.id === el?.dataset.rankId)
+        return to >= 0 && to !== from && !blocked(from, to - from)
+            ? { from, to }
+            : null
+    }
+    function finishDrag(e: PointerEvent<HTMLElement>, drop: boolean) {
+        if (drag.current?.pointer !== e.pointerId) return
+        const target = drop ? dragTarget(e, drag.current.id) : null
+        drag.current = null
+        setDragging(null)
+        setDropOn(null)
+        if (target) move(target.from, target.to - target.from, false, false)
+    }
+
     useLayoutEffect(() => {
         const b = before.current
         const f = refocus.current
@@ -167,13 +209,66 @@ export function DeliberationBoard({
                     )}
                     <div
                         className="gv-delib__item"
+                        data-rank-id={x.id}
+                        data-rank-dragging={dragging === x.id ? "" : undefined}
+                        data-rank-drop={dropOn === x.id ? "" : undefined}
                         data-top={i < cut}
                         data-withdrawn={x.withdrawn ? "true" : undefined}
                         ref={(el) => {
                             rows.current[x.id] = el
                         }}
                     >
-                        <span className="gv-delib__rank">{ordinal(i + 1)}</span>
+                        {onReorder && (!blocked(i, -1) || !blocked(i, 1)) ? (
+                            <span
+                                className="gv-delib__drag"
+                                title={`Drag ${x.name} to reorder`}
+                                onPointerDown={(e) => {
+                                    if (!e.isPrimary || e.button !== 0) return
+                                    e.preventDefault()
+                                    e.currentTarget.setPointerCapture(
+                                        e.pointerId,
+                                    )
+                                    drag.current = {
+                                        id: x.id,
+                                        pointer: e.pointerId,
+                                    }
+                                    setDragging(x.id)
+                                }}
+                                onPointerMove={(e) => {
+                                    if (drag.current?.pointer !== e.pointerId)
+                                        return
+                                    const target = dragTarget(
+                                        e,
+                                        drag.current.id,
+                                    )
+                                    setDropOn(
+                                        target ? list[target.to].id : null,
+                                    )
+                                }}
+                                onPointerUp={(e) => finishDrag(e, true)}
+                                onPointerCancel={(e) => finishDrag(e, false)}
+                                onLostPointerCapture={(e) =>
+                                    finishDrag(e, false)
+                                }
+                            >
+                                <span className="gv-delib__rank">
+                                    {ordinal(i + 1)}
+                                </span>
+                                <svg
+                                    width="20"
+                                    height="20"
+                                    viewBox="0 0 20 20"
+                                    fill="currentColor"
+                                    aria-hidden="true"
+                                >
+                                    <path d="M6 4h2v2H6zm6 0h2v2h-2zM6 9h2v2H6zm6 0h2v2h-2zm-6 5h2v2H6zm6 0h2v2h-2z" />
+                                </svg>
+                            </span>
+                        ) : (
+                            <span className="gv-delib__rank">
+                                {ordinal(i + 1)}
+                            </span>
+                        )}
                         <div>
                             <div className="gv-delib__name">{x.name}</div>
                             <div className="gv-delib__noms">

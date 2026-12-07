@@ -208,7 +208,7 @@
     var items=[{id:'overview',label:'Overview'},{id:'flagged',label:'Flagged',count:flags[0].length,tone:'danger',locked:!admin},{id:'judges',label:'Judges',locked:!admin},{id:'assign',label:'Assignments',locked:!admin},{id:'delib',label:'Deliberations',locked:!admin},{id:'prizes',label:'Prizes & paths',locked:!admin},{id:'adm',label:'Admissions'},{id:'reimb',label:'Reimbursements',locked:!admin},{id:'settings',label:'Settings',locked:!admin}];
     var readOnly=!admin&&'Read-only for staff. Ask an admin to change this.';
     function flagList(){
-      if(!flags[0].length) return h('div',{className:'gv-card'},h(G.EmptyState,{as:'h3',prop:'cactus-round',title:'No flagged projects',body:'Every submission passed the deadline and registration checks. New Devpost syncs re-run them automatically.'}));
+      if(!flags[0].length) return h('div',{className:'gv-card'},h(G.EmptyState,{as:'h3',prop:'cactus-round',title:'No flagged projects',body:'There are no open flags to review.'}));
       var order=ordered();
       return FLAG_GROUPS.map(function(g){
         var items=flags[0].filter(function(f){return f.level===g[0];}); if(!items.length) return null;
@@ -226,7 +226,7 @@
 
     if(tab[0]==='overview') panel=h('div',{className:'ac__panel'},
       h('div',{className:'gv-alert'},h(G.Icon,{name:'alert',size:'wide'}),h('div',null,'4 projects have not been seen by any judge',h('p',null,'PocketLab (4217 · A20) · Lumen.ai (4218 · B08) · CrisisMap (4219 · C05) · Harbor (1404 · D17). The queue now serves these first.'))),
-      sec('Needs review',flags[0].length+' flagged · '+heldCodes().length+' held · Devpost synced 2 min ago'),
+      sec('Needs review',flags[0].length+' flagged · '+heldCodes().length+' held · Sample data'),
       flagList(),
       tasks[0].length>0&&sec('Floor tasks',tasks[0].length+' open'),
       tasks[0].length>0&&h('div',{className:'gv-table-wrap'},tasks[0].map(function(t){ var cf=ask[0]&&ask[0].kind==='absent'&&ask[0].id===t.id;

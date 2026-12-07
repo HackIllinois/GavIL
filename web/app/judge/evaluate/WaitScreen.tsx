@@ -13,7 +13,6 @@ import {
 } from "@/components"
 import type { Room, WaitBreakdown } from "@/lib/api/types"
 import { waitCopy } from "@/lib/copy"
-import { SCAN_CLEAN_URL, type PlacardScan } from "@/lib/judge-ui"
 import { withTimeout } from "@/lib/offline"
 import { useRefreshWhenReachable } from "@/lib/security/refresh"
 import { flagWrongJudge } from "@/lib/offline"
@@ -21,7 +20,6 @@ import { requestHelp } from "../actions"
 import { useJudge } from "../JudgeContext"
 import { JudgeScreen } from "../JudgeScreen"
 import { useJudgeToast } from "../JudgeToast"
-import { ScanNote } from "../ScanNote"
 import { MemoCue, TalkFollowUp } from "../TalkFollowUp"
 import { useBusy } from "../useBusy"
 import { useRoomWatch } from "../useRoomWatch"
@@ -74,11 +72,6 @@ function reasons(w: WaitBreakdown | undefined, remaining: number) {
  * complete": stay in the room; the copy says what is keeping the tables, and the screen checks
  * again by itself.
  *
- * A placard scanned now (/t/A14?k=… lands here when no table is held): the URL is cleaned at
- * once and the scan is sent once, now, to the code-only check (ScanNote), never saved to post
- * later as an arrival when a table frees up. The placard of the judge's last, name-only table
- * releases its held nominations (S3); otherwise the judge is told to scan their next table there.
- * A memo about the table just left is offered here: the wait is the right moment for it.
  */
 export function WaitScreen({
     room,
@@ -90,7 +83,6 @@ export function WaitScreen({
     secondsLeft,
     totalSeconds,
     initialToast,
-    scan,
     talk,
     talkEngine = "mic",
 }: {
@@ -104,8 +96,6 @@ export function WaitScreen({
     secondsLeft: number
     totalSeconds: number
     initialToast?: string | null
-    /** A placard scan in the URL: checked once now (ScanNote), never kept for later. */
-    scan?: PlacardScan | null
     talk?: { enabled: boolean; llm: boolean; maxSeconds: number }
     talkEngine?: "fixture" | "mic"
 }) {
@@ -198,7 +188,6 @@ export function WaitScreen({
             }
             notesFrom="evaluate"
         >
-            <ScanNote scan={scan} where="wait" cleanUrl={SCAN_CLEAN_URL} />
             <Prop name="wagon" className="gj-wait__prop" />
             <h1 className="gv-h1 gv-h1--sm gj-center">{copy.title}</h1>
             <p className="gv-lede gj-center" role="status">

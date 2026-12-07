@@ -9,7 +9,7 @@ Gav-IL replaces 2026's spreadsheet-driven judging. Two surfaces, one design syst
 
 | Surface | Users | Device | Core jobs |
 |---|---|---|---|
-| Judge app | ~40 volunteer and sponsor judges | **Phone first** (390px), one hand, loud room, flaky Wi-Fi | Check in → go to a table → check the placard → evaluate → compare last two (pairwise) → nominate for prizes → Round 2 ranking |
+| Judge app | ~40 volunteer and sponsor judges | **Phone first** (390px), with a wider desktop view in Plain | Event check-in → go to the assigned table → open evaluation → compare last two (pairwise) → nominate for prizes → Round 2 ranking |
 | Admin console | Staff + admins | Laptop first, must not break on a phone | Coverage, anti-cheat flag review, judge/room assignment, deliberations, admissions, reimbursements |
 
 Terms are fixed. Never mix them:

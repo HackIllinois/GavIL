@@ -9,6 +9,12 @@ This file lists every endpoint the Gav-IL web app calls. It follows `docs/design
 
 adonix should implement these endpoints with its usual `specification({...})` and zod schemas. The OpenAPI doc (`/docs/json`) can then generate the client, the way `admin-site` uses `@hey-api/openapi-ts`.
 
+## Current judge flow (decision 78)
+
+Opening an assigned evaluation calls `POST /judging/visits/:id/renew/` with `{judgeId, startEvaluation: true}`. Verify ownership and eligibility and start the evaluation on the live lease, setting `evaluationStartedAt` on the server once. Keep physical arrival and proof fields unset for this flow. The walking lease remains fixed until evaluation starts. Table talk requires an open evaluation plus the existing event, consent, opt-out, and receipt checks.
+
+Drafts, evaluations and skips authorize on the judge's own assignment, room and Path, with existing hold, conflict, replay, expiry and deadline rules. They work without an earlier arrival POST. Nominations submitted from the current judge flow count immediately while nominations are open. Old arrival records and the older proof endpoints described below are for compatibility. The current browser drains queued arrival records without sending them and continues to replay the judge's work. Staff/attendee presence and the admin-issued desk sign-in QR keep their own authorization.
+
 ## 0. Cross-cutting rules
 
 **Transport**
@@ -191,7 +197,7 @@ Nothing is ever redeemed on a GET, so email scanners that pre-open links can't b
 
 **Desk QR**
 
-- Staff mint one with `POST /judging/magic-link/` (§3). It is the same `/auth/magic?token=` URL, with a 32-random-byte token.
+- Admins mint one with `POST /judging/magic-link/` (§3). It is the same `/auth/magic?token=` URL, with a 32-random-byte token.
 - It is single use, has a **2-minute** expiry, and is bound to that judge's assignment. Minting a new one voids the judge's previous desk QR.
 
 ## 2. Judging (`/judging`, role JUDGE unless noted)

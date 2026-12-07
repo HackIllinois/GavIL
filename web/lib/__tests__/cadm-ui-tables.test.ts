@@ -48,7 +48,10 @@ const A = vi.hoisted(() => {
         escalateFlags: vi.fn(ok("SoundScape escalated to the organizers.")),
         revokeJudge: vi.fn(ok("Ken Ito can no longer judge.")),
         voidVotes: vi.fn(ok("Ken Ito: 3 votes voided.")),
-        sendJudgeLink: vi.fn(ok("New sign-in link sent.")),
+        createJudgeDeskLink: vi.fn(async (judgeId: string) => ({
+            ok: true as const,
+            link: { judgeId, url: "/auth/magic?token=desk-fixture" },
+        })),
         addStaff: vi.fn(ok("new@hackillinois.org added as staff.")),
         removeStaff: vi.fn(ok("x removed.")),
         setStaffRole: vi.fn(ok("role set.")),
@@ -508,7 +511,7 @@ describe("JudgesTable", () => {
         expect(A.revokeJudge).toHaveBeenCalledWith("j8", "Ken Ito", true)
     })
 
-    it("Send link / Resend link follow whether the judge is here", async () => {
+    it("an admin can open a desk QR for a checked-in or waiting judge", async () => {
         mount(
             inShell(
                 h(JudgesTable, {
@@ -517,10 +520,13 @@ describe("JudgesTable", () => {
                 }),
             ),
         )
-        expect(byText("Send link", row("Ken Ito"))).toBeTruthy()
-        press(byText("Resend link", row("Marcus Hall"))!)
+        expect(byText("Open desk QR", row("Ken Ito"))).toBeTruthy()
+        press(byText("Open desk QR", row("Marcus Hall"))!)
         await flush(0)
-        expect(A.sendJudgeLink).toHaveBeenCalledWith("j2", "Marcus Hall")
+        expect(A.createJudgeDeskLink).toHaveBeenCalledWith("j2")
+        const sheet = $("[role=dialog]")!
+        expect(sheet.textContent).toContain("Desk sign-in for Marcus Hall")
+        expect($('svg[aria-label="Desk sign-in QR code"]', sheet)).toBeTruthy()
     })
 })
 

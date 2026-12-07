@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import { ButtonLink, Card, CoverageMeter, Icon, StatTile } from "@/components"
 import { getApi } from "@/lib/api/server"
+import { mockEnabled } from "@/lib/env"
 import { clockTime, formatTime } from "@/lib/format"
 import { parseTableCode } from "@/lib/judging"
 import { canEditArea } from "@/lib/permissions"
@@ -74,7 +75,11 @@ export default async function OverviewPage({
             )}
             <Section
                 title="Needs review"
-                sub={`${o.flagged.length} flagged · Devpost synced ${syncedMin} min ago`}
+                sub={
+                    mockEnabled()
+                        ? `${o.flagged.length} flagged · Sample data`
+                        : `${o.flagged.length} flagged · Devpost synced ${syncedMin} min ago`
+                }
             />
             <FlagList
                 flagged={o.flagged}
