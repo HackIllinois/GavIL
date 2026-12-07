@@ -90,10 +90,6 @@ export function EnRoute({
                     <p className="gv-lede">{"Team: " + team.join(", ")}</p>
                 )}
                 {hint && <p className="gv-lede">{hint}</p>}
-                <p className="gv-lede">
-                    At the table, scan the QR on its placard, or type the table
-                    code and the 2 characters after the dot.
-                </p>
             </section>
             <span className="gv-sr" role="status">
                 {said}

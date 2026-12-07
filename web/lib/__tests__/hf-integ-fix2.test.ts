@@ -17,9 +17,9 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { mockPlacard } from "../api/mock"
 import type { SessionPayload, StaffTask } from "../api/types"
 import { publicOrigin } from "../auth/cookie"
-import { GRANT_COOKIE } from "../auth/grant"
+import { grantSecret, GRANT_COOKIE, mintGrant } from "../auth/grant"
 import { MOCK_USERS, safeNext } from "../auth/session"
-import { GRACE_SECONDS, parseArrivalCode } from "../judging"
+import { GRACE_SECONDS } from "../judging"
 import { admin, cid, freezeClock, fresh, judge, store } from "./support"
 
 const server = vi.hoisted(() => ({
@@ -93,7 +93,6 @@ import PrizesPage from "../../app/admin/prizes/page"
 import { arrive, arriveAt } from "../../app/judge/actions"
 import CheckInPage from "../../app/judge/page"
 import { GET as googleRoute } from "../../app/auth/google/route"
-import { GET as placardRoute } from "../../app/t/[code]/route"
 import { middleware } from "../../middleware"
 
 const signInAs = (payload: SessionPayload) => {
@@ -110,16 +109,12 @@ const withK = () =>
             : !!(body as { k?: string }).k
     })
 
-/** The camera opens the placard URL: /t swaps its k for the grant cookie on this "phone". */
-async function cameraScan(code: string): Promise<string> {
-    const t = await placardRoute(
-        new NextRequest(
-            `http://localhost:3107/t/${code}?k=${mockPlacard(code).k}`,
-        ),
-        { params: Promise.resolve({ code }) },
+/** Model a grant minted before deployment, since old links no longer issue grants. */
+function installLegacyGrant(code: string) {
+    server.jar.set(
+        GRANT_COOKIE,
+        mintGrant({ sub: "j1", code, k: mockPlacard(code).k }, grantSecret()!),
     )
-    server.jar.set(GRANT_COOKIE, t.cookies.get(GRANT_COOKIE)!.value)
-    return t.headers.get("location")!.replace("http://localhost:3107", "")
 }
 
 /** j1 leases its next table, checks in by the team's name and nominates `prizeId`. */
@@ -396,9 +391,7 @@ describe("A scan grant is single use under a double tap", () => {
     async function leased() {
         const n = await judge("j1").judging.next()
         const code = n.project!.tableCode
-        expect(await cameraScan(code)).toBe(
-            `/judge/evaluate?at=${code}&via=scan`,
-        )
+        installLegacyGrant(code)
         server.calls = []
         return { visitId: n.visit!.id, code }
     }
@@ -492,7 +485,7 @@ describe("A scan grant is single use under a double tap", () => {
         expect(ok.ok).toBe(true)
         expect(server.jar.has(GRANT_COOKIE)).toBe(false)
         // A refusal is an answer too: a fresh grant sent to a visit that isn't there is spent.
-        await cameraScan(code)
+        installLegacyGrant(code)
         const gone = await arrive(
             "v-nope",
             { method: "scan", code, clientId: "wj-3" },
@@ -605,16 +598,8 @@ describe("S19: the admin server actions apply the row rules themselves", () => {
     })
 })
 
-describe("Judge home: step 1 says to type the check", () => {
-    it("names the 2 characters after the dot, with an example that parses as code + check", async () => {
-        const html = renderToStaticMarkup((await CheckInPage()) as ReactElement)
-        expect(html).toContain(
-            "type the code and the 2 characters after the dot (like A12 · K7)",
-        )
-        expect(html).not.toMatch(/Type the code on its placard \(like A12\)/)
-        expect(parseArrivalCode("A12 · K7")).toEqual({
-            code: "A12",
-            check: "K7",
-        })
-    })
+it("Judge home explains how to open the assigned evaluation without proof", async () => {
+    const html = renderToStaticMarkup((await CheckInPage()) as ReactElement)
+    expect(html).toContain("Go to the assigned table and open the evaluation.")
+    expect(html).not.toMatch(/Scan the QR|characters after the dot/)
 })

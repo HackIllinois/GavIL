@@ -5,9 +5,12 @@
  */
 import { createElement as h, type ReactElement } from "react"
 import { renderToStaticMarkup, renderToString } from "react-dom/server"
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import * as C from "@/components"
 import { TalkSession } from "@/lib/talk/session"
+
+beforeEach(() => vi.stubEnv("GAVIL_THEME", "brand"))
+afterEach(() => vi.unstubAllEnvs())
 
 const noop = () => {}
 const proj = {
@@ -284,11 +287,19 @@ describe("server rendering", () => {
                     /id="[^"]*"|for="[^"]*"|aria-(?:labelledby|describedby|controls)="[^"]*"/g,
                     "",
                 )
-            const a = strip(renderToString(make()))
+            // Both renders run on a frozen clock, an hour apart: with the real one, a case that
+            // reads Date.now() twice (a prop built in make(), a state initialised in the render)
+            // differs by a millisecond when a loaded machine ticks in between.
             vi.useFakeTimers({ toFake: ["Date"] })
-            vi.setSystemTime(Date.now() + 3600_000)
-            const b = strip(renderToString(make()))
-            vi.useRealTimers()
+            let a: string, b: string
+            try {
+                vi.setSystemTime(Date.parse("2027-02-28T19:00:00-06:00"))
+                a = strip(renderToString(make()))
+                vi.setSystemTime(Date.parse("2027-02-28T20:00:00-06:00"))
+                b = strip(renderToString(make()))
+            } finally {
+                vi.useRealTimers()
+            }
             // a TimerBar and a recorded vote start from the props, never from the wall clock
             const timeless = a
                 .replace(/\d\d:\d\d(:\d\d)?/g, "t")
@@ -302,6 +313,13 @@ describe("server rendering", () => {
 
 describe("what the server's markup promises", () => {
     const html = (el: ReactElement) => renderToStaticMarkup(el)
+    it("renders the default Plain lockup as text from the first server render", () => {
+        vi.stubEnv("GAVIL_THEME", "")
+        const m = html(h(C.Brand, {}))
+        expect(m).toContain('class="gv-brandtext"')
+        expect(m).toContain("HackIllinois")
+        expect(m).not.toContain("<img")
+    })
     it("the lockup is an <img> with its own size and a name (no layout shift, no hydration difference)", () => {
         const m = html(h(C.Brand, {}))
         expect(m).toContain('src="/brand/hackillinois-lockup.svg"')

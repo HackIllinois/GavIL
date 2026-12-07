@@ -204,10 +204,16 @@ describe("every state-changing action names the judge the screen was rendered fo
         })
         expect(await renewVisit(visit.id, "j1")).toMatchObject({ ok: true })
         expect(lastCall("renewVisit")?.args[1]).toEqual({ judgeId: "j1" })
-        expect(await saveDraft(p.id, "great demo", [], "j1")).toMatchObject({
-            ok: true,
-        })
+        const saved = await saveDraft(
+            p.id,
+            "great demo",
+            [],
+            "j1",
+            next.projectRevision,
+        )
+        expect(saved).toMatchObject({ ok: true, data: { revision: 1 } })
         expect(lastCall("saveDraft")?.args[3]).toEqual({ judgeId: "j1" })
+        expect(lastCall("saveDraft")?.args[4]).toBe(0)
         expect(await requestHelp("table", "Lost", "j1")).toMatchObject({
             ok: true,
         })
@@ -218,32 +224,20 @@ describe("every state-changing action names the judge the screen was rendered fo
                 projectId: p.id,
                 notes: "great demo",
                 nominations: [],
+                revision: saved.ok ? saved.data.revision : undefined,
             },
             "j1",
         )
-        expect(r).toMatchObject({ ok: true })
+        expect(r).toMatchObject({
+            ok: true,
+            data: { evaluation: { revision: 2 } },
+        })
         expect(lastCall("submitEvaluation")?.args[0]).toMatchObject({
             judgeId: "j1",
             clientId: "c-e1",
         })
         // The next table: a busy skip, then "can't find" on the one after.
         const n2 = await judge("j1").judging.next()
-        // A skip (other than a conflict) needs the placard check first.
-        expect(
-            await skipProject(
-                { clientId: "c-s0", projectId: n2.project!.id, reason: "busy" },
-                "j1",
-            ),
-        ).toMatchObject({ ok: false, code: "NotArrived" })
-        await arrive(
-            n2.visit!.id,
-            {
-                method: "scan",
-                code: mockPlacard(n2.project!.tableCode).qr,
-                clientId: "c-a2",
-            },
-            "j1",
-        )
         expect(
             await skipProject(
                 { clientId: "c-s1", projectId: n2.project!.id, reason: "busy" },
@@ -441,71 +435,66 @@ describe("outbox replays (replayItem) against the mock store", () => {
         })
     })
 
-    it("a wrong check typed offline: the check-in and the evaluation behind it are refused and kept for staff; a correct check-in and submit later settle them", async () => {
+    it("retires legacy arrivals and replays the evaluation once with its exact notes and nomination", async () => {
         const kv = memory()
         const s = scope("j1")
         const next = await judge("j1").judging.next()
         const p = next.project!
         const at = new Date().toISOString()
-        const right = mockPlacard(p.tableCode).check
-        const wrong = right === "AA" ? "CC" : "AA"
+        const nomination = next.prizes![0].id
         enqueueItem(kv, s, {
             kind: "arrival",
-            clientId: "c-arr",
+            clientId: "c-typed",
             visitId: next.visit!.id,
             projectId: p.id,
             method: "typed",
             code: p.tableCode,
-            check: wrong,
+            check: "AA",
             createdAt: at,
-            label: p.name,
+        })
+        enqueueItem(kv, s, {
+            kind: "arrival",
+            clientId: "c-scan",
+            visitId: next.visit!.id,
+            projectId: p.id,
+            method: "scan",
+            code: p.tableCode,
+            requiresFreshScan: true,
+            createdAt: at,
         })
         enqueueItem(kv, s, {
             kind: "evaluation",
             clientId: "c-ev",
             projectId: p.id,
             notes: "offline notes",
-            nominations: [],
+            nominations: [nomination],
             createdAt: at,
-            label: p.name,
         })
-        const r = await flushOutbox(kv, s, (i) => replayItem(i, s))
-        expect(r).toMatchObject({ sent: 0, dead: 2 })
-        expect(readDead(kv, s).map((d) => [d.item.clientId, d.code])).toEqual([
-            ["c-arr", "BadCheck"],
-            ["c-ev", "NotArrived"],
-        ])
-        // Back online, the judge checks in again and resubmits: the refusals are settled.
-        expect(
-            await arrive(
-                next.visit!.id,
-                {
-                    method: "typed",
-                    code: `${p.tableCode} ${right}`,
-                    clientId: "c-arr2",
-                },
-                "j1",
-            ),
-        ).toMatchObject({ ok: true })
-        const input = {
-            clientId: "c-ev2",
-            projectId: p.id,
-            notes: "offline notes",
-            nominations: [],
-        }
-        const d = await deliver(
+        const send = vi.fn((item: OutboxItem) => replayItem(item, s))
+        const result = await flushOutbox(
             kv,
             s,
-            {
-                kind: "evaluation",
-                ...input,
-                createdAt: new Date().toISOString(),
-            },
-            () => submitEvaluation(input, "j1"),
-            { online: true },
+            send,
+            undefined,
+            undefined,
+            true,
         )
-        expect(d.status).toBe("sent")
-        expect(readDead(kv, s)).toHaveLength(0)
+        expect(result).toMatchObject({ sent: 1, dead: 0 })
+        expect(send.mock.calls.map(([item]) => item.kind)).toEqual([
+            "evaluation",
+        ])
+        expect(readDead(kv, s)).toEqual([])
+        expect(readQueue(kv, s)).toEqual([])
+        expect(store().perJudge.get("j1")!.evaluations.get(p.id)).toMatchObject(
+            {
+                notes: "offline notes",
+                nominations: [nomination],
+            },
+        )
+        expect(
+            store().visits.find((visit) => visit.id === next.visit!.id)
+                ?.arrivedAt,
+        ).toBeUndefined()
     })
 
     it("a shared phone: Marcus signed in, Sarah's queue holds (WrongJudge) with nothing sent, nothing dead; it goes when Sarah is back", async () => {
@@ -655,7 +644,7 @@ describe("H-client fix · too many wrong placard checks (429 CheckLocked) never 
         ).toMatchObject({ ok: true, data: { arrivedBy: "name" } })
     })
 
-    it("a locked check-in replayed from the outbox is kept for staff; the evaluation behind it is kept with its notes; the flush carries on past them (no endless backoff)", async () => {
+    it("a legacy locked check-in never blocks its evaluation or other queued writes", async () => {
         const kv = memory()
         const s = scope("j1")
         const next = await judge("j1").judging.next()
@@ -703,17 +692,15 @@ describe("H-client fix · too many wrong placard checks (429 CheckLocked) never 
         })
         const r = await flushOutbox(kv, s, (i) => replayItem(i, s))
         expect(r.retryInMs).toBeNull()
-        expect(r).toMatchObject({ dead: 3, held: false })
+        expect(r).toMatchObject({ sent: 1, dead: 2, held: false })
         expect(readQueue(kv, s)).toEqual([])
         const dead = readDead(kv, s)
         expect(dead.map((d) => [d.item.clientId, d.code])).toEqual([
-            ["q-arr", "CheckLocked"],
-            ["q-ev", "NotArrived"],
-            ["vote:x:y", expect.any(String)],
+            ["vote:x:y", "BadPair"],
         ])
-        expect(dead[1].item).toMatchObject({
-            notes: "notes typed at the table",
-        })
+        expect(store().perJudge.get("j1")!.evaluations.get(p.id)?.notes).toBe(
+            "notes typed at the table",
+        )
     })
 })
 

@@ -261,26 +261,11 @@ describe("T3 · teamLabels sends a given name, never a surname", () => {
     })
 })
 
-describe("T4 · the judge home says how to find the table", () => {
+it("the judge home says to open the assigned evaluation without scanning or typing a code", () => {
     const page = fs.readFileSync(
         path.join(__dirname, "../../app/judge/page.tsx"),
         "utf8",
     )
-    // Step 1's text runs to "then spend about 5 minutes there" (it nests a backtick, so no [^`]).
-    const step1 =
-        /Go to the table the app shows you\.[\s\S]*?then spend about 5 minutes/.exec(
-            page,
-        )?.[0]
-
-    it("step 1 is in the page", () => {
-        expect(step1).toBeTruthy()
-    })
-
-    it("step 1 says to type the code and the 2 characters after the dot, and still offers the QR", () => {
-        expect(step1).toMatch(
-            /type the code and the 2 characters after the dot/,
-        )
-        expect(step1).toMatch(/2 characters after the dot/)
-        expect(step1).toMatch(/Scan the QR/)
-    })
+    expect(page).toContain("Go to the assigned table and open the evaluation.")
+    expect(page).not.toMatch(/Scan the QR|characters after the dot/)
 })

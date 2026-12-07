@@ -7,7 +7,6 @@ import {
     useTableTalk,
     type DemoStatusValue,
 } from "@/components"
-import type { ArrivalMethod } from "@/lib/api/types"
 import { highlightLine, talkGateFor } from "@/lib/judge-ui"
 import { motionOK } from "@/lib/motion"
 import type { TalkScope } from "@/lib/talk/registry"
@@ -21,11 +20,11 @@ export interface TableTalkSectionProps {
     projectName: string
     /** JudgeMe.talk: the event switch, Claude highlights and the recording cap. */
     talk: { enabled: boolean; llm: boolean; maxSeconds: number }
+    evaluationOpen: boolean
     /** Project.recordingOptOut. */
     optedOut: boolean
-    arrivedBy?: ArrivalMethod
-    /** The server has the check-in (it is not waiting in the outbox). */
-    confirmed: boolean
+    /** Project.recordingConsent: the team agreed on the submission form (no consent sheet). */
+    preConsented?: boolean
     /** "fixture" on the mock API (no microphone), "mic" in production: the page knows, the browser can't. */
     engine: "fixture" | "mic"
     /** The judge's typed notes for this table (context for highlights; never sent without a recording). */
@@ -41,9 +40,6 @@ export interface TableTalkSectionProps {
      * Told what to add and what to drop, as the exact lines.
      */
     onNotesLines: (add: string[], drop: string[]) => void
-    /** The table isn't checked yet: the demo tap shows why it is locked. */
-    locked: boolean
-    lockedReason?: string
 }
 
 /**
@@ -62,12 +58,11 @@ export function TableTalkSection(p: TableTalkSectionProps) {
         mode: "table",
         engine: p.engine,
         maxSeconds: p.talk.maxSeconds,
-        gate: talkGateFor({
-            talk: p.talk,
-            optedOut: p.optedOut,
-            arrivedBy: p.arrivedBy,
-            confirmed: p.confirmed,
-        }),
+        gate: {
+            ...talkGateFor({ talk: p.talk, optedOut: p.optedOut }),
+            placard: p.evaluationOpen,
+            evaluationOpen: p.evaluationOpen,
+        },
         notes: p.notes,
     })
     const { onSession, demo } = p
@@ -134,12 +129,14 @@ export function TableTalkSection(p: TableTalkSectionProps) {
     }, [live])
     return (
         <>
-            <TableTalkCard session={session} onNominate={p.onNominate} />
+            <TableTalkCard
+                session={session}
+                onNominate={p.onNominate}
+                preConsented={!!p.preConsented && !p.optedOut}
+            />
             <DemoStatus
                 value={demo}
                 suggested={snap.demoSuggested}
-                disabled={p.locked}
-                lockedReason={p.locked ? p.lockedReason : undefined}
                 onChange={(v) => {
                     session.setDemo(v)
                     p.onDemo(v)

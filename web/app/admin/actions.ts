@@ -228,6 +228,26 @@ export async function setEventSettings(patch: EventSettingsPatch) {
 }
 
 /** A team said no to recording in advance: judges can't record its table (a memo still works). */
+/**
+ * Start a sponsor's own Round 1 for one company prize (the 2026-11 systems meeting): the emails
+ * become that sponsor's judges, sent only to projects opted into the prize.
+ */
+export async function createSponsorRun(prizeId: string, emails: string[]) {
+    return guarded(
+        "prizes",
+        async () => {
+            const r = await (
+                await getApi()
+            ).admin.createSponsorRun({
+                prizeId,
+                emails,
+            })
+            return `${r.prizeName}: run started with ${r.judges.length} judge${r.judges.length === 1 ? "" : "s"} over ${r.projects} projects.`
+        },
+        "/admin/prizes",
+    )
+}
+
 export async function setRecordingOptOut(
     projectId: string,
     name: string,
@@ -271,11 +291,22 @@ export async function completeTask(taskId: string) {
     })
 }
 
-export async function sendJudgeLink(judgeId: string, name: string) {
-    return guarded("judges", async () => {
-        await (await getApi()).admin.sendMagicLink(judgeId)
-        return `New sign-in link sent to ${name}.`
-    })
+export async function createJudgeDeskLink(judgeId: string) {
+    const { role } = await adminContext()
+    if (!canEditArea(role, "judges"))
+        return { ok: false as const, error: "Ask an admin to open a desk QR." }
+    try {
+        const link = await (await getApi()).admin.sendMagicLink(judgeId)
+        return { ok: true as const, link }
+    } catch (e) {
+        return {
+            ok: false as const,
+            error:
+                e instanceof ApiError
+                    ? e.message
+                    : "Couldn’t create the desk QR. Try again.",
+        }
+    }
 }
 
 export async function setJudgeRoom(

@@ -1,7 +1,6 @@
 /**
  * HF-integ · server items from the round 3 review (CONSENSUS S3, S4, S5, S11–S15, S20, S22, S23):
- * - S4 + S23: a placard scan end to end: GET /t → the evaluate page → ONE arrive POST carrying
- *   the proof (from the scan grant), its clientId and judgeId; the grant is single use.
+ * - A legacy placard link opens the assigned evaluation without checking the judge in.
  * - S3: a name-only visit's nominations are held until a placard proof or staff confirm.
  * - S5: wrong checks per judge and table across visits; look-alike characters get a hint.
  * - S11: no judging read carries a team email (mock and AdonixClient).
@@ -25,9 +24,8 @@ import {
 import type { EvaluateScreenProps } from "../../app/judge/evaluate/EvaluateScreen"
 import type { SessionPayload } from "../api/types"
 import { MOCK_USERS } from "../auth/session"
-import { GRANT_COOKIE } from "../auth/grant"
+import { GRANT_COOKIE, PENDING_SCAN_COOKIE } from "../auth/grant"
 import { CHECK_LOOKALIKE_HINT, checkHint } from "../judging"
-import { arrivalFields } from "../judge-ui"
 import {
     admin,
     advance,
@@ -100,7 +98,6 @@ vi.mock("next/navigation", () => ({
     useRouter: () => ({}),
 }))
 
-import { arrive } from "../../app/judge/actions"
 import EvaluatePage from "../../app/judge/evaluate/page"
 import { GET as placardRoute } from "../../app/t/[code]/route"
 
@@ -123,100 +120,30 @@ afterEach(() => {
     vi.unstubAllGlobals()
 })
 
-describe("S4 + S23: a placard scan, end to end (/t → evaluate page → one arrive POST)", () => {
-    it("the token goes no further than /t; the one POST carries the proof, its clientId and judgeId", async () => {
-        const next = await judge("j1").judging.next()
-        const code = next.project!.tableCode
-        const { k } = mockPlacard(code)
+it("a legacy table QR opens the assigned evaluation without carrying tokens or changing the visit", async () => {
+    const next = await judge("j1").judging.next()
+    const code = "A14"
+    const { k } = mockPlacard(code)
+    const result = await placardRoute(
+        new NextRequest(`http://localhost:3107/t/${code}?k=${k}`),
+        { params: Promise.resolve({ code }) },
+    )
+    expect(result.status).toBe(303)
+    expect(new URL(result.headers.get("location")!).pathname).toBe(
+        "/judge/evaluate",
+    )
+    expect(new URL(result.headers.get("location")!).search).toBe("")
+    expect(result.cookies.get(GRANT_COOKIE)).toBeUndefined()
+    expect(result.cookies.get(PENDING_SCAN_COOKIE)).toBeUndefined()
+    expect(server.calls).toEqual([])
 
-        // 1. The camera opens the placard URL: /t swaps k for the grant cookie.
-        const t = await placardRoute(
-            new NextRequest(`http://localhost:3107/t/${code}?k=${k}`),
-            { params: Promise.resolve({ code }) },
-        )
-        const to = t.headers
-            .get("location")!
-            .replace("http://localhost:3107", "")
-        expect(to).toBe(`/judge/evaluate?at=${code}&via=scan`)
-        expect(to).not.toContain(k)
-        server.jar.set(GRANT_COOKIE, t.cookies.get(GRANT_COOKIE)!.value)
-
-        // 2. The evaluate page: the screen gets the scan (code only) and the held visit.
-        const page = (await EvaluatePage({
-            searchParams: Promise.resolve({ at: code, via: "scan" }),
-        })) as ReactElement<EvaluateScreenProps>
-        expect(page.props.scan).toEqual({ code })
-        expect(page.props.visit?.id).toBe(next.visit!.id)
-
-        // 3. The screen's one POST: what EvaluateScreen.checkIn sends for a scan.
-        const fields = arrivalFields("scan", page.props.scan!.code)!
-        expect(fields).toEqual({ method: "scan", code })
-        server.calls = []
-        const r = await arrive(
-            page.props.visit!.id,
-            { ...fields, clientId: "arr-1" },
-            "j1",
-        )
-        expect(r).toMatchObject({
-            ok: true,
-            data: { phase: "at_table", arrivedBy: "scan" },
-        })
-        const posts = server.calls.filter((c) => c.method === "arrive")
-        expect(posts).toHaveLength(1)
-        expect(posts[0].args).toEqual([
-            next.visit!.id,
-            {
-                method: "scan",
-                code,
-                k,
-                // The grant's own id, never the phone's ("arr-1"): see grantClientId.
-                clientId: expect.stringMatching(/^scan-[\w-]+$/),
-                judgeId: "j1",
-            },
-        ])
-        // Single use: the grant is spent with the answer.
-        expect(server.jar.has(GRANT_COOKIE)).toBe(false)
-    })
-
-    it("a grant works once, only for its judge and table; without one a scan is 422 BadScan", async () => {
-        const next = await judge("j1").judging.next()
-        const code = next.project!.tableCode
-        const { k } = mockPlacard(code)
-        const t = await placardRoute(
-            new NextRequest(`http://localhost:3107/t/${code}?k=${k}`),
-            { params: Promise.resolve({ code }) },
-        )
-        const grant = t.cookies.get(GRANT_COOKIE)!.value
-        // Another judge signed in on this phone: the grant isn't theirs (and no k is added).
-        server.jar.set(GRANT_COOKIE, grant)
-        signIn("j6")
-        const j6 = await judge("j6").judging.next()
-        const other = await arrive(
-            j6.visit!.id,
-            { method: "scan", code: j6.project!.tableCode, clientId: "x-1" },
-            "j6",
-        )
-        expect(other).toMatchObject({ ok: false, status: 422, code: "BadScan" })
-        // Back to j1: the grant (still unspent for j1) proves the scan once.
-        signIn("j1")
-        server.jar.set(GRANT_COOKIE, grant)
-        const ok = await arrive(
-            next.visit!.id,
-            { method: "scan", code, clientId: "a-1" },
-            "j1",
-        )
-        expect(ok.ok).toBe(true)
-        // The same cookie replayed (a copy): spent, so no token is added.
-        server.jar.set(GRANT_COOKIE, grant)
-        server.calls = []
-        const again = await arrive(
-            next.visit!.id,
-            { method: "scan", code, clientId: "a-2" },
-            "j1",
-        )
-        expect(again).toMatchObject({ ok: false, code: "BadScan" })
-        expect((server.calls[0].args[1] as { k?: string }).k).toBeUndefined()
-    })
+    const page = (await EvaluatePage({
+        searchParams: Promise.resolve({}),
+    })) as ReactElement<EvaluateScreenProps>
+    expect(page.props.visit?.id).toBe(next.visit!.id)
+    expect(page.props.project.name).toBe("NeuralMesh")
+    expect(visitOf(next.visit!.id).arrivedAt).toBeUndefined()
+    expect(server.calls.map(({ method }) => method)).toEqual(["me", "next"])
 })
 
 describe("S3: a name-only visit's nominations are held until the placard is confirmed", () => {

@@ -5,7 +5,7 @@ import { getApi } from "@/lib/api/server"
 import type { NextProject, SkipChoice } from "@/lib/api/types"
 import { SKIP_TOAST } from "@/lib/copy"
 import { mockEnabled } from "@/lib/env"
-import { scanFromParams } from "@/lib/judge-ui"
+import { own } from "@/lib/format"
 import { EvaluateScreen } from "./EvaluateScreen"
 import { WaitScreen } from "./WaitScreen"
 
@@ -27,23 +27,11 @@ export default async function EvaluatePage({
 }: {
     searchParams: Promise<{
         toast?: string
-        at?: string
-        via?: string
     }>
 }) {
     const api = await getApi()
     const me = await api.judging.me()
-    const { toast, ...params } = await searchParams
-    // A placard scan (/t/A12?k=… swaps the token for a scan grant and redirects here with
-    // ?at=A12&via=scan): the evaluate screen checks it in once and drops these parameters from
-    // the URL. Without a grant the server asks for the typed check.
-    const scan = scanFromParams(params)
-    // When the phone is on another step (a comparison owed, or no tables left), the scan goes
-    // with it, code only: the placard of the judge's last, name-only table still releases its
-    // held nominations from there (S3, ScanNote).
-    const carry = scan
-        ? `?${new URLSearchParams({ at: scan.code, via: "scan" })}`
-        : ""
+    const { toast } = await searchParams
     if (!me.judge.checkedIn) redirect("/judge")
     if (me.round.phase === "checkin" || me.round.phase === "countdown")
         redirect("/judge/countdown")
@@ -57,9 +45,9 @@ export default async function EvaluatePage({
             redirect("/judge/countdown")
         throw e
     }
-    if (next.status === "compare") redirect(`/judge/compare${carry}`)
+    if (next.status === "compare") redirect("/judge/compare")
     if (next.status === "done" || next.status === "time-up")
-        redirect(`/judge/done${carry}`)
+        redirect("/judge/done")
     const secondsLeft = Math.max(
         0,
         Math.round((Date.parse(me.round.endsAt) - Date.now()) / 1000),
@@ -67,9 +55,8 @@ export default async function EvaluatePage({
     const message =
         toast === "moved"
             ? `Staff moved you to Room ${me.room.id}. Your tables are there now.`
-            : toast
-              ? (TOASTS[toast] ?? null)
-              : null
+            : // ?toast= is a word from the link: only the table's own words are messages.
+              (own(TOASTS, toast) ?? null)
     // On the wait screen a deferral can't come back "after your next table": the screen says when.
     const waitToast =
         toast === "busy"
@@ -89,7 +76,6 @@ export default async function EvaluatePage({
                 secondsLeft={secondsLeft}
                 totalSeconds={me.round.totalSeconds}
                 initialToast={waitToast}
-                scan={scan ? { code: scan.code } : null}
                 talk={me.talk}
                 talkEngine={mockEnabled() ? "fixture" : "mic"}
             />
@@ -100,15 +86,15 @@ export default async function EvaluatePage({
             project={next.project}
             visit={next.visit}
             room={me.room}
+            tableRoom={next.room}
             position={next.position}
             estimatedTotal={next.estimatedTotal}
             prizes={next.prizes ?? me.prizes}
             draft={next.draft}
+            projectRevision={next.projectRevision}
             secondsLeft={secondsLeft}
             totalSeconds={me.round.totalSeconds}
             initialToast={message}
-            scan={scan}
-            plan={me.plan}
             talk={me.talk}
             talkEngine={mockEnabled() ? "fixture" : "mic"}
         />

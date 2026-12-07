@@ -8,11 +8,7 @@ import {
     sessionCookieOptions,
 } from "@/lib/auth/session"
 import { verifyJudgeToken } from "@/lib/auth/verify"
-import {
-    grantSecret,
-    PENDING_SCAN_COOKIE,
-    readPendingScan,
-} from "@/lib/auth/grant"
+import { PENDING_SCAN_COOKIE } from "@/lib/auth/grant"
 
 /**
  * Step 2 of link/QR sign-in: the confirm page's Continue button POSTs here and we call
@@ -56,16 +52,9 @@ export async function POST(req: NextRequest) {
     }
     const v = await verifyJudgeToken(jwt)
     if (!v.ok) return back("error", true)
-    // A placard scanned before signing in waits in its pending cookie: go back to that table
-    // (/t swaps it for a scan grant), else the judge's home.
-    const secret = grantSecret()
-    const pending = secret
-        ? readPendingScan(req.cookies.get(PENDING_SCAN_COOKIE)?.value, secret)
-        : null
-    const res = NextResponse.redirect(
-        new URL(pending ? `/t/${pending.code}` : "/judge", req.url),
-        303,
-    )
+    const res = NextResponse.redirect(new URL("/judge", req.url), 303)
+    if (req.cookies.has(PENDING_SCAN_COOKIE))
+        res.cookies.delete({ name: PENDING_SCAN_COOKIE, path: "/" })
     res.cookies.set(SESSION_COOKIE, jwt, sessionCookieOptions(v.payload))
     res.cookies.delete({ name: MAGIC_COOKIE, path: "/auth/magic" })
     res.headers.set("Referrer-Policy", "no-referrer")

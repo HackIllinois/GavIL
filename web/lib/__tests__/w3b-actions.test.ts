@@ -9,11 +9,15 @@
  *   task is refused by the action with its own message (not left to the API's 409).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { NextRequest } from "next/server"
 import { ApiError } from "../api/client"
 import { mockPlacard } from "../api/mock"
 import type { SessionPayload } from "../api/types"
-import { forgetSpentGrants, GRANT_COOKIE } from "../auth/grant"
+import {
+    forgetSpentGrants,
+    grantSecret,
+    GRANT_COOKIE,
+    mintGrant,
+} from "../auth/grant"
 import { MOCK_USERS } from "../auth/session"
 import { clearVerifyCache } from "../auth/verify"
 import {
@@ -112,7 +116,6 @@ vi.mock("next/navigation", () => ({
 
 import { arrive, arriveAt } from "../../app/judge/actions"
 import * as A from "../../app/admin/actions"
-import { GET as placardRoute } from "../../app/t/[code]/route"
 
 const signInAs = (payload: SessionPayload) => {
     server.session = { token: "t", payload }
@@ -137,17 +140,15 @@ afterEach(() => {
     vi.unstubAllEnvs()
 })
 
-/** j1 holds a lease on the next table and the camera has left a grant for it. */
+/** j1 holds a lease on the next table with a grant issued by an earlier version. */
 async function leasedWithGrant() {
     const n = await judge("j1").judging.next()
     const code = n.project!.tableCode
-    const t = await placardRoute(
-        new NextRequest(
-            `http://localhost:3107/t/${code}?k=${mockPlacard(code).k}`,
-        ),
-        { params: Promise.resolve({ code }) },
+    const cookie = mintGrant(
+        { sub: "j1", code, k: mockPlacard(code).k },
+        grantSecret()!,
     )
-    server.jar.set(GRANT_COOKIE, t.cookies.get(GRANT_COOKIE)!.value)
+    server.jar.set(GRANT_COOKIE, cookie)
     server.calls = []
     return { visitId: n.visit!.id, code }
 }

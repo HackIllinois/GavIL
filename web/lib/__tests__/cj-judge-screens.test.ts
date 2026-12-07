@@ -312,9 +312,10 @@ describe("JudgeScreen: the frame of every judge screen", () => {
         await flush(0)
         const tag = $<HTMLButtonElement>("button.gv-rectag")!
         expect(tag).toBeTruthy()
-        expect(tag.getAttribute("aria-label")).toBe(
-            "Recording. Show the recorder",
-        )
+        // (named by its words, then what a screen reader needs; the ticking time is aria-hidden)
+        const named = tag.cloneNode(true) as HTMLElement
+        named.querySelectorAll("[aria-hidden]").forEach((n) => n.remove())
+        expect(named.textContent).toBe("Recording. Show the recorder")
         takeRecorderRequest() // nothing asked yet
         press(tag)
         // No recorder on this screen: the tag asks the evaluate page for it, and goes there.
@@ -358,24 +359,21 @@ describe("JudgeScreen: the frame of every judge screen", () => {
 })
 
 function Section(p: {
-    confirmed?: boolean
-    arrivedBy?: "scan" | "typed" | "name"
+    evaluationOpen?: boolean
     optedOut?: boolean
     onSession?: (s: TalkSession | null) => void
     onDemo?: (v: string) => void
     onNominate?: (p: string) => void
     onNotesLines?: (add: string[], drop: string[]) => void
     demo?: "ran_live" | null
-    ok?: boolean
 }) {
     return h(TableTalkSection, {
         scope: me,
         projectId: "p01",
         projectName: "NeuralMesh",
         talk,
+        evaluationOpen: p.evaluationOpen ?? true,
         optedOut: !!p.optedOut,
-        arrivedBy: p.arrivedBy ?? "typed",
-        confirmed: p.confirmed ?? true,
         engine: "fixture",
         notes: () => "",
         demo: p.demo ?? null,
@@ -383,37 +381,18 @@ function Section(p: {
         onSession: p.onSession ?? (() => {}),
         onNominate: p.onNominate ?? (() => {}),
         onNotesLines: p.onNotesLines ?? (() => {}),
-        locked: p.ok === false,
-        lockedReason:
-            "Check the table first: scan its placard or type its code.",
     })
 }
 
 describe("TableTalkSection: Table talk and the demo tap at a table", () => {
-    it("is locked, with the reason, until the server has the placard check; then the judge may ask", () => {
-        const m = mount(wrap(h(Section, { confirmed: false, ok: false })))
-        expect($(".gv-tt__msg-t")!.textContent).toBe(
-            "Check the table first: scan its placard or type its code.",
-        )
+    it("requires an open evaluation to offer recording consent without a placard", () => {
+        const mounted = mount(wrap(h(Section, { evaluationOpen: false })))
         expect(byText("Ask and record")).toBeUndefined()
-        // the demo tap is locked too, with the same words
-        expect(
-            $$("button[role=radio]").every(
-                (b) =>
-                    b.hasAttribute("disabled") ||
-                    b.getAttribute("aria-disabled") === "true",
-            ),
-        ).toBe(true)
-        m.rerender(wrap(h(Section, { confirmed: true, ok: true })))
+        mounted.rerender(wrap(h(Section, { evaluationOpen: true })))
         expect(byText("Ask and record")).toBeTruthy()
-    })
-
-    it("a team-name check-in never unlocks it", () => {
-        mount(wrap(h(Section, { arrivedBy: "name", confirmed: true })))
-        expect($(".gv-tt__msg-t")!.textContent).toMatch(
-            /Table talk needs the placard/,
-        )
-        expect(byText("Ask and record")).toBeUndefined()
+        expect(
+            $$("button[role=radio]").some((b) => !b.hasAttribute("disabled")),
+        ).toBe(true)
     })
 
     it("hands the screen its session for Submit, and takes it back when the screen goes", () => {

@@ -1,9 +1,11 @@
 "use client"
 
-import { Fragment, useId, useState } from "react"
-import { Badge, Button, InlineConfirm, PathBadge } from "@/components"
+import { Fragment, useId, useState, useTransition } from "react"
+import { Badge, Button, InlineConfirm, PathBadge, Sheet } from "@/components"
+import { deskScanTarget } from "@/lib/judge-ui"
+import { qrModules, qrViewBox } from "@/lib/qr"
 import type { AdminJudge } from "@/lib/api/types"
-import { revokeJudge, sendJudgeLink, voidVotes } from "../actions"
+import { createJudgeDeskLink, revokeJudge, voidVotes } from "../actions"
 import { useAdminRun } from "../AdminRun"
 import { signalRows, VOID_OTHER, VOID_REASONS, voidReason } from "../signals"
 import { ConfirmRow, LockFoot, LockNote } from "../ui"
@@ -12,7 +14,7 @@ type Asking = { kind: "revoke" | "void"; id: string } | null
 
 /**
  * The judges, their live status and review signals. Staff look (and see the lock where the
- * buttons would be); admins send a fresh sign-in link, revoke, and void a judge's votes. Both
+ * buttons would be); admins create a desk QR, revoke, and void a judge's votes. Both
  * destructive actions confirm inline under the judge's row; voiding asks for a reason that goes
  * in the audit log.
  */
@@ -25,8 +27,78 @@ export function JudgesTable({
 }) {
     const { run, pending } = useAdminRun()
     const [asking, setAsking] = useState<Asking>(null)
+    const [desk, setDesk] = useState<{
+        name: string
+        qr: ReturnType<typeof qrModules>
+        error?: string
+    } | null>(null)
+    const [creatingDesk, startDesk] = useTransition()
+    function openDesk(judge: AdminJudge) {
+        startDesk(async () => {
+            const result = await createJudgeDeskLink(judge.id)
+            if (!result.ok) {
+                setDesk({ name: judge.name, qr: null, error: result.error })
+                return
+            }
+            const origin = window.location.origin
+            let qr = null
+            try {
+                const url = new URL(result.link.url, origin)
+                if (deskScanTarget(url.href, origin)) qr = qrModules(url.href)
+            } catch {
+                // A malformed link never becomes a QR.
+            }
+            setDesk({
+                name: judge.name,
+                qr,
+                ...(!qr
+                    ? { error: "The server returned an invalid desk link." }
+                    : {}),
+            })
+        })
+    }
     return (
         <div className="gv-table-wrap">
+            {desk && (
+                <Sheet
+                    title={`Desk sign-in for ${desk.name}`}
+                    onClose={() => setDesk(null)}
+                    actions={(close) => (
+                        <Button variant="secondary" onClick={() => close()}>
+                            Close
+                        </Button>
+                    )}
+                >
+                    {desk.qr ? (
+                        <>
+                            <p>
+                                Have the judge scan this QR on their phone and
+                                confirm their name. It expires two minutes after
+                                opening and works once.
+                            </p>
+                            <svg
+                                viewBox={qrViewBox(desk.qr.n)}
+                                width="240"
+                                height="240"
+                                role="img"
+                                aria-label="Desk sign-in QR code"
+                                shapeRendering="crispEdges"
+                            >
+                                <rect
+                                    className="gv-qr__bg"
+                                    x="-4"
+                                    y="-4"
+                                    width={desk.qr.n + 8}
+                                    height={desk.qr.n + 8}
+                                />
+                                <path className="gv-qr__fg" d={desk.qr.d} />
+                            </svg>
+                        </>
+                    ) : (
+                        <p role="alert">{desk.error}</p>
+                    )}
+                </Sheet>
+            )}
             <table className="gv-table gv-table--stack">
                 <thead>
                     <tr>
@@ -147,24 +219,17 @@ export function JudgesTable({
                                                 <Button
                                                     size="sm"
                                                     variant="secondary"
-                                                    disabled={pending}
-                                                    onClick={() =>
-                                                        run(() =>
-                                                            sendJudgeLink(
-                                                                j.id,
-                                                                j.name,
-                                                            ),
-                                                        )
+                                                    disabled={
+                                                        pending || creatingDesk
                                                     }
+                                                    onClick={() => openDesk(j)}
                                                 >
-                                                    {j.checkedIn
-                                                        ? "Resend link"
-                                                        : "Send link"}
+                                                    Open desk QR
                                                 </Button>
                                                 <Button
                                                     size="sm"
                                                     variant="ghost-danger"
-                                                    disabled={pending}
+                                                    pending={pending}
                                                     onClick={() =>
                                                         setAsking({
                                                             kind: "revoke",
@@ -180,7 +245,7 @@ export function JudgesTable({
                                                             size="sm"
                                                             variant="ghost-danger"
                                                             icon="zap"
-                                                            disabled={pending}
+                                                            pending={pending}
                                                             onClick={() =>
                                                                 setAsking({
                                                                     kind: "void",

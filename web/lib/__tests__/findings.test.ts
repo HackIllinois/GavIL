@@ -69,7 +69,7 @@ describe("F1 · right table: evaluations need the judge's own leased, checked-in
         expect(next.prizes!.map((p) => p.id)).toContain("stripe")
     })
 
-    it("needs the table code first; a wrong code names the project actually at that code", async () => {
+    it("the legacy check names the project actually at a wrong code", async () => {
         const j1 = judge("j1")
         const next = await j1.judging.next()
         // The prototype's demo: Sarah's first table is NeuralMesh at A12.
@@ -77,16 +77,6 @@ describe("F1 · right table: evaluations need the judge's own leased, checked-in
             name: "NeuralMesh",
             tableCode: "A12",
         })
-        const early = await rejection(
-            j1.judging.submitEvaluation({
-                clientId: cid(),
-                projectId: "p01",
-                notes: "",
-                nominations: [],
-            }),
-        )
-        expect(early.code).toBe("NotArrived")
-
         const wrong = await rejection(
             j1.judging.arrive(
                 next.visit!.id,
@@ -725,6 +715,7 @@ describe("F15 · drafts restore and pending comparisons are never skipped", () =
         expect((await judge("j1").judging.next()).draft).toEqual({
             notes: "hello",
             nominations: ["ux"],
+            revision: 1,
         })
         expect(n.prizes!.map((p) => p.id)).toContain("modal")
     })

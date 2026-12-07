@@ -68,7 +68,7 @@ export default async function MagicPage({
                                   ? "Your judging access was removed. Find a staff member at the check-in desk."
                                   : frozen
                                     ? SIGNIN_FROZEN
-                                    : "This sign-in link has expired or was already used. Links work once, for 15 minutes."}
+                                    : "This sign-in link expired or was already used. Ask for a fresh code or desk QR."}
                         </p>
                         <ButtonLink href="/login" block size="lg">
                             Send me a new link

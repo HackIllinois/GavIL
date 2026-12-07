@@ -98,43 +98,130 @@ describe("en route → at table", () => {
         expect(r.phase).toBe("en_route")
     })
 
-    it("notes and submit need at_table: an en-route evaluation is 409 NotArrived", async () => {
-        await judge("j1").judging.next()
-        const e = await rejection(
-            judge("j1").judging.submitEvaluation({
-                clientId: cid(),
-                projectId: "p01",
-                notes: "",
-                nominations: [],
-            }),
+    it("opens the assigned evaluation, saves notes and counts nominations without placard proof", async () => {
+        const judgeApi = judge("j1").judging
+        const next = await judgeApi.next()
+        const { id: projectId } = next.project!
+        const prizeId = next.prizes!.find(
+            (prize) => prize.kind === "hackillinois",
+        )!.id
+        const prizeCount = async () =>
+            (await admin().admin.prizes()).find(
+                (prize) => prize.id === prizeId,
+            )!.nominations
+        const before = await prizeCount()
+        const started = await judgeApi.renewVisit(next.visit!.id, {
+            judgeId: "j1",
+            startEvaluation: true,
+        })
+        expect(started).toMatchObject({
+            id: next.visit!.id,
+            phase: "at_table",
+            evaluationStartedAt: new Date().toISOString(),
+        })
+        expect(started.arrivedAt).toBeUndefined()
+        expect(started.arrivedBy).toBeUndefined()
+
+        const saved = await judgeApi.saveDraft(
+            projectId,
+            "Strong demo.",
+            [prizeId],
+            {
+                judgeId: "j1",
+            },
         )
-        expect(e.code).toBe("NotArrived")
+        const result = await judgeApi.submitEvaluation({
+            clientId: cid(),
+            projectId,
+            notes: "Strong demo.",
+            nominations: [prizeId],
+            revision: saved.revision,
+        })
+        expect(result.evaluation).toMatchObject({
+            notes: "Strong demo.",
+            nominations: [prizeId],
+        })
+        expect(result.evaluation.nominationsPending).toBeUndefined()
+        expect(await prizeCount()).toBe(before + 1)
     })
 
-    it("absent, busy and other need the judge at the table; a conflict doesn't", async () => {
-        const n = await judge("j1").judging.next()
-        for (const reason of ["absent", "busy", "other"] as const) {
-            const e = await rejection(
-                judge("j1").judging.skip({
-                    clientId: cid(),
-                    projectId: n.project!.id,
-                    reason,
-                    note: "x",
-                }),
-            )
-            expect([reason, e.code]).toEqual([reason, "NotArrived"])
-        }
-        expect(project("p01").absentReports ?? []).toHaveLength(0)
-        // "I know this team" can be said on the way there.
-        await judge("j1").judging.skip({
+    it("refuses unleased or out-of-scope writes without requiring a placard for the rightful judge", async () => {
+        const next = await judge("j1").judging.next()
+        const write = {
             clientId: cid(),
-            projectId: n.project!.id,
-            reason: "conflict",
-        })
-        expect(store().judges.find((j) => j.id === "j1")!.conflicts).toContain(
-            "p01",
+            projectId: next.project!.id,
+            notes: "Notes.",
+            nominations: [],
+        }
+        const outsider = judge("j2").judging
+        expect((await rejection(outsider.submitEvaluation(write))).code).toBe(
+            "WrongRoom",
         )
+
+        await admin().admin.setAssignment("j6", "4217")
+        const other = judge("j6").judging
+        expect(
+            (await rejection(other.saveDraft(write.projectId, write.notes, [])))
+                .code,
+        ).toBe("NotYourVisit")
+        expect((await rejection(other.submitEvaluation(write))).code).toBe(
+            "NotYourVisit",
+        )
+        expect(project(write.projectId).views).toBe(0)
+
+        const result = await judge("j1").judging.submitEvaluation(write)
+        expect(result.evaluation.notes).toBe("Notes.")
     })
+
+    it("refuses an absence report from an expired walk lease after the judge moves rooms", async () => {
+        const api = judge("j1").judging
+        const assignment = await api.next()
+        const projectId = assignment.project!.id
+        const visitId = assignment.visit!.id
+        advance(EN_ROUTE_SECONDS / 60 + 1)
+        await expect(api.renewVisit(visitId)).rejects.toMatchObject({
+            code: "LeaseEnded",
+        })
+        await admin().admin.setAssignment("j1", "4218")
+        expect(
+            store().visits.find((visit) => visit.id === visitId)?.status,
+        ).toBe("expired")
+
+        await expect(
+            api.skip({
+                clientId: cid(),
+                projectId,
+                reason: "absent",
+            }),
+        ).rejects.toMatchObject({ code: "WrongRoom" })
+        expect(project(projectId).absentReports ?? []).toEqual([])
+        expect(store().perJudge.get("j1")!.evaluations.has(projectId)).toBe(
+            false,
+        )
+        expect(store().tasks).toEqual([])
+    })
+
+    it.each(["absent", "busy", "other", "conflict"] as const)(
+        "allows its own leased project to be skipped as %s without placard proof",
+        async (reason) => {
+            const api = judge("j1").judging
+            const next = await api.next()
+            await api.skip({
+                clientId: cid(),
+                projectId: next.project!.id,
+                reason,
+                note: "Observed at the table.",
+            })
+            if (reason === "absent") {
+                expect(project(next.project!.id).absentReports).toHaveLength(1)
+            }
+            if (reason === "conflict") {
+                expect(
+                    store().judges.find((j) => j.id === "j1")!.conflicts,
+                ).toContain(next.project!.id)
+            }
+        },
+    )
 })
 
 describe("mismatch and unknown codes", () => {
@@ -350,7 +437,7 @@ describe("en-route expiry releases the table without penalty", () => {
                     }),
                 )
             ).code,
-        ).toBe("NotArrived")
+        ).toBe("LeaseEnded")
     })
 
     it("without a lease the judge simply gets a table again (no deferral, no staff task)", async () => {

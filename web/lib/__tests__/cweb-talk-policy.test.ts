@@ -485,8 +485,6 @@ describe("a Table talk card that mounts after the phone heard the policy", () =>
                 // The props this page was drawn with: still the old state (a page restored from the cache).
                 talk: { enabled: true, llm: true, maxSeconds: 480 },
                 optedOut: false,
-                arrivedBy: "typed",
-                confirmed: true,
                 engine: "fixture",
                 notes: () => "",
                 demo: null,
@@ -494,7 +492,7 @@ describe("a Table talk card that mounts after the phone heard the policy", () =>
                 onSession: () => {},
                 onNominate: () => {},
                 onNotesLines: () => {},
-                locked: false,
+                evaluationOpen: true,
             }),
         )
     it("does not switch Table talk back on from stale props", () => {
