@@ -1042,7 +1042,7 @@
             h('td', { 'data-label': 'Assigned to' }, assign ? h('select', { className: 'gv-select', value: r.assignee || '', onChange: function (e) { p.onAssign([r.id], e.target.value || null); }, onClick: function (e) { e.stopPropagation(); }, 'aria-label': 'Reviewer for ' + r.name }, h('option', { value: '' }, 'Unassigned'), (p.reviewers || []).map(function (x) { return h('option', { key: x }, x); }))
               : r.assignee ? (canEdit(r) ? r.assignee : h('span', { className: 'gv-lock' }, h(Icon, { name: 'lock', size: 'xs' }), r.assignee)) : h('span', { className: 'gv-muted' }, 'Unassigned')),
             h('td', { className: 'gv-mono gv-num', 'data-label': 'Score' }, r.score != null ? r.score + ' / 5' : h('span', { className: 'gv-muted' }, '—')),
-            h('td', { 'data-label': 'Status' }, h(StatusBadge, { status: r.status })));
+            h('td', { 'data-label': 'Status' }, h('span', { className: 'gv-row' }, h(StatusBadge, { status: r.status }), r.score != null && r.assignee === me && h(Badge, { tone: 'success', className: 'gv-badge--stamp' }, 'Graded'))));
         }))),
       h('div', { className: 'gv-table__foot' }, h('span', null, p.range || (rows.length ? '1–' + rows.length + ' of ' + (p.total || rows.length) : '0 of ' + (p.total || 0))),
         h('div', { className: 'gv-row', style: { gap: 'var(--space-1)' } }, h(Button, { size: 'sm', variant: 'secondary', disabled: !p.onPrev, onClick: function (e) { p.onPrev(e); toPager(); } }, 'Prev'), h(Button, { size: 'sm', variant: 'secondary', disabled: !p.onNext, onClick: function (e) { p.onNext(e); toPager(); } }, 'Next'))));

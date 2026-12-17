@@ -10,17 +10,22 @@ import { useAdminRun, useDirtyGuard } from "../../AdminRun"
 
 /**
  * An applicant's review: score, status (one choice, readable but disabled when this reviewer
- * can't change it: the reason shows once, on the score) and internal notes. Leaving with edits
- * that are not saved asks first (the frame confirms; closing the tab asks the browser).
+ * can't change it: the reason shows once, on the score) and internal notes. Admitted is a mark
+ * for later, and the note under the chips says so. A score already saved on your own assignment
+ * is marked Graded. Leaving with edits that are not saved asks first (the frame confirms;
+ * closing the tab asks the browser).
  */
 export function ApplicantReview({
     applicant: a,
     canEdit,
     lockedReason,
+    mine,
 }: {
     applicant: Applicant
     canEdit: boolean
     lockedReason?: string
+    /** This reviewer is the assignee, so a saved score is their grade. */
+    mine?: boolean
 }) {
     const [form, setForm] = useState({
         score: a.score,
@@ -65,7 +70,16 @@ export function ApplicantReview({
             as="h3"
             title="Review"
             icon="check"
-            aside={<Badge>{a.assignee ?? "Unassigned"}</Badge>}
+            aside={
+                <span className="gv-row">
+                    {mine && saved.score != null && (
+                        <Badge tone="success" className="gv-badge--stamp">
+                            Graded
+                        </Badge>
+                    )}
+                    <Badge>{a.assignee ?? "Unassigned"}</Badge>
+                </span>
+            }
         >
             <div className="gv-stack" style={{ gap: "var(--space-4)" }}>
                 <ScoreBar
@@ -88,6 +102,19 @@ export function ApplicantReview({
                             edit({ status: s as Applicant["status"] })
                         }
                     />
+                    <div
+                        className="gv-alert gv-alert--warn"
+                        id="adm-status-note"
+                    >
+                        <Icon name="clock" size="wide" />
+                        <div>
+                            Not a decision
+                            <p>
+                                Admitted does not admit them yet. It is a mark
+                                until decisions go out.
+                            </p>
+                        </div>
+                    </div>
                 </div>
                 <div>
                     <label className="gv-field__label" htmlFor="adm-notes">

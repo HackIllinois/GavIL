@@ -250,6 +250,11 @@ describe("ApplicantReview", () => {
                 h(ApplicantReview, { applicant: applicant(), canEdit: true }),
             ),
         )
+        expect($("#adm-status-note")!.className).toContain("gv-alert--warn")
+        expect($("#adm-status-note")!.textContent).toMatch(/Not a decision/)
+        expect($("#adm-status-note")!.textContent).toMatch(
+            /Admitted does not admit them yet/,
+        )
         expect($(".ad__saved")!.textContent).toBe("No unsaved changes")
         expect(byText("Save changes")).toBeUndefined()
         typeInto($<HTMLTextAreaElement>("#adm-notes")!, "Ask about robotics")
@@ -334,6 +339,37 @@ describe("ApplicantReview", () => {
         ).toHaveLength(1)
         expect($(".ad__saved")).toBeNull()
         expect(byText("Save changes")).toBeUndefined()
+        expect($("#adm-status-note")).toBeTruthy()
+    })
+
+    it("a saved score on your assignment is marked Graded; someone else's is not", () => {
+        mount(
+            h(
+                Shell,
+                null,
+                h(ApplicantReview, {
+                    applicant: applicant(),
+                    canEdit: true,
+                    mine: true,
+                }),
+            ),
+        )
+        expect($(".gv-badge--stamp")!.textContent).toBe("Graded")
+        cleanup()
+        mount(
+            h(
+                Shell,
+                null,
+                h(ApplicantReview, {
+                    applicant: applicant({ score: null, status: "In Review" }),
+                    canEdit: true,
+                    mine: true,
+                }),
+            ),
+        )
+        expect($$(".gv-badge").some((b) => b.textContent === "Graded")).toBe(
+            false,
+        )
     })
 
     it("BackLink asks instead of leaving when something is unsaved (and not for a modified click)", async () => {
