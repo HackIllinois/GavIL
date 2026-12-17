@@ -125,7 +125,7 @@ Who can do what. Encode this one matrix everywhere: tab state, row state, button
 - A reimbursement decision (Approve, Deny, Undo) is written to the audit log with who and when; the Deny confirm promises nothing else.
 - Destructive actions (Escalate, Revoke, Deny, Remove, Void votes, Confirm absent) confirm inline, on paper, right under the row or card (`InlineConfirm`). Leaving an applicant with unsaved edits asks first. A team confirmed absent stays in the floor tasks as **Marked absent** with **Restore to judging**, so the promise in the confirm is kept. Staff can Restore but not Confirm absent: the console shows them the lock ("Confirm absent: admins only") where the button would be.
 - The presence map never relies on colour: each state also has a shape (dashed ring walking there, solid fill at the table, a corner notch held, a struck-through number absent, a dotted ring not here yet), each cell's title names the table, project and state, and each room's grid tells screen readers every table that isn't simply "team here".
-- Admission status is one choice (`ChoiceChips`), disabled but readable when the role can't edit it; the reason shows once.
+- Admission status is one choice (`ChoiceChips`), disabled but readable when the role can't edit it; the reason shows once. **Admitted does not admit anyone yet** — a warn slip under the chips says it is a mark until decisions go out. A row assigned to you that already has a score is marked **Graded**, as a rubber stamp.
 - Below 600px, tables stack into labelled cards (`gv-table--stack`) so names stay on one line and row actions stay on screen; the console never scrolls sideways at 390px.
 
 ## Breakpoints (the one exception to "tokens only")

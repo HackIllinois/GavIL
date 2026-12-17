@@ -224,6 +224,27 @@ describe("AdmissionsTable", () => {
         tap(byText("Next")!)
         expect(onNext).toHaveBeenCalled()
     })
+    it("a score on your row is marked Graded; someone else's score is not", () => {
+        mount(h(AdmissionsTable, { rows, role: "staff", me: "Ada" }))
+        const graded = $$(".gv-badge--stamp").filter(
+            (b) => b.textContent === "Graded",
+        )
+        expect(graded).toHaveLength(1)
+        expect($$("tbody tr")[0].textContent).toContain("Graded")
+        expect($$("tbody tr")[1].textContent).not.toContain("Graded")
+        expect($$("tbody tr")[2].textContent).not.toContain("Graded")
+    })
+    it("a score of 0 on your row is still Graded", () => {
+        mount(
+            h(AdmissionsTable, {
+                rows: [{ ...rows[0], score: 0 }],
+                role: "staff",
+                me: "Ada",
+            }),
+        )
+        expect($$("tbody tr")[0].textContent).toContain("Graded")
+        expect($$("td.gv-num")[0].textContent).toBe("0 / 5")
+    })
     it("scores are tabular numbers; an unscored applicant is a dash", () => {
         mount(h(AdmissionsTable, { rows, role: "staff" }))
         expect($$("td.gv-num").map((c) => c.textContent)).toEqual([

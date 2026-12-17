@@ -5,6 +5,7 @@ import type { Applicant } from "@/lib/api/types"
 import { cx } from "@/lib/format"
 import { keepFocus } from "@/lib/focus"
 import { canEditApplicant, type ConsoleRole } from "@/lib/permissions"
+import { Badge } from "./Badge"
 import { Button } from "./Button"
 import { EmptyState } from "./EmptyState"
 import { Icon, type IconName } from "./Icon"
@@ -341,7 +342,18 @@ export function AdmissionsTable({
                                         )}
                                     </td>
                                     <td data-label="Status">
-                                        <StatusBadge status={r.status} />
+                                        <span className="gv-row">
+                                            <StatusBadge status={r.status} />
+                                            {r.score != null &&
+                                                r.assignee === me && (
+                                                    <Badge
+                                                        tone="success"
+                                                        className="gv-badge--stamp"
+                                                    >
+                                                        Graded
+                                                    </Badge>
+                                                )}
+                                        </span>
                                     </td>
                                 </tr>
                             )
