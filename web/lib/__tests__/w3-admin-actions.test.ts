@@ -289,6 +289,36 @@ describe("assignApplicants: admin only", () => {
             message: "Assigned 1 to Jacob E.",
         })
     })
+
+    // Regression: ticket-156 — admins could not assign a review to someone added in Settings
+    // Found by /qa on 2026-12-19
+    it("reviewers follow the staff roster, including someone just added", async () => {
+        asAdmin()
+        expect(await admin().admin.reviewers()).toEqual(
+            expect.arrayContaining(["Aritro B.", "Jacob E.", "Shreenija D."]),
+        )
+        expect(await A.addStaff("akul@hackillinois.org")).toMatchObject({
+            ok: true,
+        })
+        expect(await admin().admin.reviewers()).toContain(
+            "akul@hackillinois.org",
+        )
+        expect(
+            await A.assignApplicants(["a2"], "akul@hackillinois.org"),
+        ).toMatchObject({ ok: true })
+        expect(await applicant("a2")).toMatchObject({
+            assignee: "akul@hackillinois.org",
+        })
+    })
+
+    it("an unknown reviewer is refused and the applicant keeps its owner", async () => {
+        const before = await applicant("a2")
+        asAdmin()
+        expect(await A.assignApplicants(["a2"], "Nobody Here")).toMatchObject({
+            ok: false,
+        })
+        expect(await applicant("a2")).toEqual(before)
+    })
 })
 
 describe("the console actions never serve a judge or a signed-out visitor", () => {

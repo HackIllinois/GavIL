@@ -1,11 +1,12 @@
 "use client"
 
+import { useRouter } from "next/navigation"
 import { useEffect, useRef, useState } from "react"
 import { Badge, Button, Card, ChoiceChips, Icon, ScoreBar } from "@/components"
 import { APPLICANT_STATUSES, type Applicant } from "@/lib/api/types"
 import { cx } from "@/lib/format"
 import { keepFocus } from "@/lib/focus"
-import { updateApplicant } from "../../actions"
+import { assignApplicants, updateApplicant } from "../../actions"
 import { useAdminRun, useDirtyGuard } from "../../AdminRun"
 
 /**
@@ -20,13 +21,20 @@ export function ApplicantReview({
     canEdit,
     lockedReason,
     mine,
+    canAssign,
+    me,
 }: {
     applicant: Applicant
     canEdit: boolean
     lockedReason?: string
     /** This reviewer is the assignee, so a saved score is their grade. */
     mine?: boolean
+    /** Admins can take this review without going back to the list. */
+    canAssign?: boolean
+    /** The signed-in reviewer's roster label. */
+    me?: string
 }) {
+    const router = useRouter()
     const [form, setForm] = useState({
         score: a.score,
         status: a.status,
@@ -82,6 +90,22 @@ export function ApplicantReview({
             }
         >
             <div className="gv-stack" style={{ gap: "var(--space-4)" }}>
+                {canAssign && me && a.assignee !== me && (
+                    <Button
+                        variant="secondary"
+                        loading={pending}
+                        onClick={() =>
+                            run(
+                                () => assignApplicants([a.id], me),
+                                (r) => {
+                                    if (r.ok) router.refresh()
+                                },
+                            )
+                        }
+                    >
+                        Assign to me
+                    </Button>
+                )}
                 <ScoreBar
                     label="Score"
                     value={form.score}

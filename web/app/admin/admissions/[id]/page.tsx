@@ -58,6 +58,8 @@ export default async function ApplicantPage({
                     canEdit={canEditApplicant(role, me, a.assignee)}
                     lockedReason={lockedApplicantReason(role, me, a.assignee)}
                     mine={a.assignee === me}
+                    canAssign={role === "admin" && !!me}
+                    me={me}
                 />
             </div>
         </>

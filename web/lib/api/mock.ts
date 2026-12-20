@@ -205,7 +205,10 @@ export type { AuditEntry } from "./types"
 /** The 6-digit code that works for any judge email in mock mode. */
 export const MOCK_JUDGE_CODE = "123456"
 
-export const REVIEWERS = ["Jacob E.", "Aritro B.", "Shreenija D."]
+/** Assignee label: roster name when the person has one, otherwise their email. */
+export function reviewerLabel(m: { name?: string; email: string }): string {
+    return m.name?.trim() || m.email
+}
 
 const applicant = (
     a: Pick<
@@ -1599,10 +1602,10 @@ export function createMockApi(session: SessionPayload | null): GavilApi {
      * display name from the token and never a default. Off the roster: nobody (unassigned rows
      * only).
      */
-    const reviewerName =
-        s.staff.find(
-            (m) => !!session?.email && m.email === session.email.toLowerCase(),
-        )?.name ?? null
+    const staffMe = s.staff.find(
+        (m) => !!session?.email && m.email === session.email.toLowerCase(),
+    )
+    const reviewerName = staffMe ? reviewerLabel(staffMe) : null
     const actor = session?.email ?? "system"
 
     /** The calling judge. Revocation is checked on every judging call, like adonix will. */
@@ -5834,13 +5837,18 @@ export function createMockApi(session: SessionPayload | null): GavilApi {
             },
             async assignApplicants(ids, assignee) {
                 requireAdmin()
+                if (
+                    assignee !== null &&
+                    !s.staff.some((m) => reviewerLabel(m) === assignee)
+                )
+                    throw new ApiError(400, "BadAssignee", "Unknown reviewer.")
                 for (const a of s.applicants)
                     if (ids.includes(a.id)) a.assignee = assignee
                 audit(`applicants-assign:${assignee ?? "none"}`, ids.join(","))
             },
             async reviewers() {
                 requireStaff()
-                return delay(REVIEWERS)
+                return delay(s.staff.map(reviewerLabel))
             },
             async reimbursements() {
                 requireStaff()

@@ -17,10 +17,12 @@ export async function adminContext(): Promise<{
 
 /**
  * The admissions reviewer the signed-in staff member is (S14): the name their email has on the
- * staff roster, which is what Applicant.assignee holds. Never the token's display name, never a
- * default: off the roster it is "" (no row is assigned to "", so only unassigned rows are editable).
+ * staff roster, or the email when Settings added them without a name. Never the token's display
+ * name, never a default: off the roster it is "" (no row is assigned to "", so only unassigned
+ * rows are editable).
  */
 export async function reviewerName(email: string): Promise<string> {
     const staff = await (await getApi()).admin.staff()
-    return staff.find((m) => m.email === email.toLowerCase())?.name ?? ""
+    const m = staff.find((x) => x.email === email.toLowerCase())
+    return m ? m.name?.trim() || m.email : ""
 }

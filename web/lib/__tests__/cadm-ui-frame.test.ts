@@ -46,6 +46,7 @@ const A = vi.hoisted(() => {
         setEventSettings: vi.fn(ok("Saved.")),
         setRecordingOptOut: vi.fn(ok("opted out.")),
         updateApplicant: vi.fn(ok("Saved Avery Lee.")),
+        assignApplicants: vi.fn(ok("Assigned 1 to Aritro B.")),
     }
 })
 const nav = vi.hoisted(() => ({
@@ -370,6 +371,44 @@ describe("ApplicantReview", () => {
         expect($$(".gv-badge").some((b) => b.textContent === "Graded")).toBe(
             false,
         )
+    })
+
+    // Regression: ticket-156 — the review page had no way to take an unassigned application
+    // Found by /qa on 2026-12-19
+    it("an admin can assign the open review to themselves", async () => {
+        mount(
+            h(
+                Shell,
+                null,
+                h(ApplicantReview, {
+                    applicant: applicant({
+                        assignee: null,
+                        score: null,
+                        status: "In Review",
+                    }),
+                    canEdit: true,
+                    canAssign: true,
+                    me: "Aritro B.",
+                }),
+            ),
+        )
+        press(byText("Assign to me")!)
+        await flush(0)
+        expect(A.assignApplicants).toHaveBeenCalledWith(["a1"], "Aritro B.")
+        cleanup()
+        mount(
+            h(
+                Shell,
+                null,
+                h(ApplicantReview, {
+                    applicant: applicant({ assignee: null }),
+                    canEdit: true,
+                    canAssign: false,
+                    me: "Shreenija D.",
+                }),
+            ),
+        )
+        expect(byText("Assign to me")).toBeUndefined()
     })
 
     it("BackLink asks instead of leaving when something is unsaved (and not for a modified click)", async () => {
