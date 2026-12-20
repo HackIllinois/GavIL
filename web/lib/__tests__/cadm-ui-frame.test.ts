@@ -376,7 +376,7 @@ describe("ApplicantReview", () => {
     // Regression: ticket-156 — the review page had no way to take an unassigned application
     // Found by /qa on 2026-12-19
     it("an admin can assign the open review to themselves", async () => {
-        mount(
+        const view = mount(
             h(
                 Shell,
                 null,
@@ -392,9 +392,31 @@ describe("ApplicantReview", () => {
                 }),
             ),
         )
+        byText("Assign to me")!.focus()
         press(byText("Assign to me")!)
         await flush(0)
         expect(A.assignApplicants).toHaveBeenCalledWith(["a1"], "Aritro B.")
+        expect(nav.refresh).toHaveBeenCalled()
+        view.rerender(
+            h(
+                Shell,
+                null,
+                h(ApplicantReview, {
+                    applicant: applicant({
+                        assignee: "Aritro B.",
+                        score: null,
+                        status: "In Review",
+                    }),
+                    canEdit: true,
+                    canAssign: true,
+                    mine: true,
+                    me: "Aritro B.",
+                }),
+            ),
+        )
+        await flush(0)
+        expect(byText("Assign to me")).toBeUndefined()
+        expect(document.activeElement).not.toBe(document.body)
         cleanup()
         mount(
             h(

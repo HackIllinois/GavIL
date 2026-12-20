@@ -35,6 +35,8 @@ export function ApplicantReview({
     me?: string
 }) {
     const router = useRouter()
+    const took = useRef(false)
+    const assigneeEl = useRef<HTMLSpanElement>(null)
     const [form, setForm] = useState({
         score: a.score,
         status: a.status,
@@ -56,6 +58,13 @@ export function ApplicantReview({
         moved.current = false
         keepFocus(() => document.querySelector<HTMLElement>(".ad__saved"))
     }, [saved])
+
+    // Assign to me removes itself after the refresh: focus goes to the assignee, never to <body>.
+    useEffect(() => {
+        if (!took.current || a.assignee !== me) return
+        took.current = false
+        keepFocus(() => assigneeEl.current)
+    }, [a.assignee, me])
 
     const edit = (p: Partial<typeof form>) => {
         setJustSaved(false)
@@ -79,7 +88,7 @@ export function ApplicantReview({
             title="Review"
             icon="check"
             aside={
-                <span className="gv-row">
+                <span className="gv-row" ref={assigneeEl}>
                     {mine && saved.score != null && (
                         <Badge tone="success" className="gv-badge--stamp">
                             Graded
@@ -98,7 +107,9 @@ export function ApplicantReview({
                             run(
                                 () => assignApplicants([a.id], me),
                                 (r) => {
-                                    if (r.ok) router.refresh()
+                                    if (!r.ok) return
+                                    took.current = true
+                                    router.refresh()
                                 },
                             )
                         }
